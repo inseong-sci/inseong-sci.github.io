@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>통통 · 통합과학 시험지 만들기</title>
+<link rel="stylesheet" href="app.css?v=aa478333">
+</head>
+<body>
+<div class="top">
+  <span class="logo">통통</span><h1>통합과학 시험지 만들기</h1>
+  <button class="news" id="news" hidden></button>
+  <span class="sp"></span>
+  <span class="who" id="who"></span>
+  <button class="link" id="logout" hidden>나가기</button>
+</div>
+
+<div class="wrap" id="wrap">
+  <div class="card side">
+    <div class="open" id="open-side" title="조건 바꾸기">⚙ 조건 바꾸기</div>
+    <div class="sec"><h2>1. 시험 형식</h2>
+      <div class="fmt">
+        <input type="radio" name="fmt" id="f20" value="20"><label for="f20"><b>20문항</b><span class="muted">2027 수능형 · 2점·3점</span></label>
+        <input type="radio" name="fmt" id="f25" value="25" checked><label for="f25"><b>25문항</b><span class="muted">2028 수능형 · 1.5·2·2.5점</span></label>
+      </div>
+    </div>
+    <div class="sec"><h2>2. 영역별 문항 수 <span class="muted" id="area-sum"></span></h2><div id="areas"></div></div>
+    <div class="sec"><h2>3. 난이도</h2><div class="lvbar" id="lvbar"></div><div class="muted" id="lvnote" style="margin-top:6px"></div></div>
+    <div class="sec"><h2>4. 고르는 방식</h2>
+      <div class="opt">
+        <label><input type="checkbox" id="o-used" checked> 우리 학교에서 이미 쓴 문항은 뒤로</label>
+        <label><input type="checkbox" id="o-new" checked> 새로 들어온 문항 먼저</label>
+        <label class="fixed"><input type="checkbox" checked disabled> 정답 ①~⑤ 고르게 · 같은 과목·정답 연달아 안 나오게</label>
+        <label><input type="checkbox" id="o-notag"> 문제지에 상·중·하 표시 빼기</label>
+      </div>
+    </div>
+    <div class="sec"><h2>5. 머리글</h2>
+      <div class="hrow"><input id="year" value="2026학년도" maxlength="20"><span class="muted">통통 문제지</span></div>
+    </div>
+    <button class="btn pri big" id="draw" style="width:100%">🎲 무작위로 뽑기</button>
+    <div class="msg" id="draw-msg"></div>
+  </div>
+
+  <div class="card main">
+    <div class="tabs">
+      <button id="t-list" class="on" data-tab="list">📋 문항 목록</button>
+      <button id="t-q" data-tab="q">📄 문제지 미리보기</button>
+      <button id="t-e" data-tab="e">📄 정답·해설 미리보기</button>
+      <span class="sp"></span><span class="muted" id="pages"></span>
+    </div>
+    <div class="pane on" id="p-list">
+      <div class="sum" id="sum"></div>
+      <div class="tbl"><table><thead><tr><th>번호</th><th>난이도</th><th>배점</th><th>영역</th><th>과목</th><th>문항</th><th>정답</th><th></th></tr></thead><tbody id="rows"></tbody></table>
+        <div class="empty" id="empty">왼쪽에서 조건을 정하고 <b>🎲 무작위로 뽑기</b>를 누르세요.</div></div>
+    </div>
+    <div class="pane" id="p-pv">
+      <div class="pvbox">
+        <ul class="mini" id="mini"></ul>
+        <div class="paper"><div class="frames"><iframe id="fq" title="문제지 미리보기"></iframe><iframe id="fe" title="정답·해설 미리보기" hidden></iframe></div>
+          <div class="pnav" id="pnav"></div></div>
+      </div>
+    </div>
+    <div class="foot">
+      <button class="btn" id="save" disabled>💾 세트 저장</button>
+      <button class="btn" id="sets">📂 저장한 세트</button>
+      <button class="btn" id="reorder" disabled>🔀 순서만 다시</button>
+      <span class="sp"></span>
+      <button class="btn pri big" id="print-q" disabled>🖨 문제지 인쇄</button>
+      <button class="btn big" id="print-e" disabled>🖨 정답·해설 인쇄</button>
+    </div>
+  </div>
+</div>
+
+<iframe id="fm" class="measure" title="재기용" aria-hidden="true" tabindex="-1"></iframe>
+
+<div class="modal" id="login" hidden>
+  <form class="card dlg" id="login-form">
+    <h2>통통 시험지 만들기</h2>
+    <p class="muted">인성고 통합과학 선생님용입니다. 교사 코드를 넣어 주세요.</p>
+    <label>교사 코드<input id="code" autocomplete="off" required></label>
+    <label>이름 <span class="muted">(세트 기록에 남음, 안 써도 됨)</span><input id="whoname" maxlength="20"></label>
+    <div class="msg" id="login-msg"></div>
+    <button class="btn pri big" type="submit" style="width:100%">들어가기</button>
+  </form>
+</div>
+
+<div class="modal" id="dlg" hidden>
+  <div class="card dlg wide"><div id="dlg-body"></div><div class="dlg-foot"><span class="sp"></span><button class="btn" id="dlg-close">닫기</button></div></div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<div class="busy" id="busy" hidden><div><span class="spin"></span><span id="busy-text">불러오는 중…</span></div></div>
+
+<script src="config.js?v=ec36d426"></script>
+<script src="tt.js?v=d00f91ee"></script>
+<script src="pick.js?v=0cbb3c91"></script>
+<script src="app.js?v=5cc409da"></script>
+</body>
+</html>

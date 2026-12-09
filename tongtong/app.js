@@ -1,0 +1,409 @@
+/* 통통 시험지 만들기 — 화면 동작.
+   자료는 데이터 창구(앱스 스크립트 웹앱, CONFIG.api)에서 교사 코드로 받아 이 브라우저(IndexedDB)에 보관한다.
+   문항 내용은 이 화면 파일(GitHub)에 들어 있지 않다. */
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const CFG = window.CONFIG || {};
+  const NUM = TT.NUM;
+  const { AREAS, SHORT, FORMATS } = PICK;
+  const LVCLS = { '하': '', '중': 'm', '상': 'h' };
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const plain = s => String(s || '').replace(/<[^>]+>/g, '');
+
+  const st = {
+    code: localStorage.getItem('tt_code') || '', who: localStorage.getItem('tt_who') || '',
+    bank: null, pool: [], byId: {}, usage: {}, updates: [], sets: [], newIds: new Set(),
+    n: 25, area: FORMATS[25].area.slice(), items: [], points: [], docs: null, tab: 'list', kind: 'q', page: 1,
+  };
+
+  // ---------- 서버 ----------
+  let localData = null;
+  async function api(payload) {
+    if (CFG.local) {                                   // 이 PC에서 시험할 때만(공개 화면에는 없음)
+      localData = localData || await (await fetch(CFG.local)).json();
+      if (payload.a === 'version') return { ok: true, version: localData.version, usage: localData.usage || {}, updates: localData.updates || [], sets: localData.sets || [] };
+      if (payload.a === 'bank') return { ok: true, items: localData.items, figs: localData.figs };
+      if (payload.a === 'saveSet') { (localData.sets = localData.sets || []).unshift({ date: new Date().toISOString().slice(0, 10), name: payload.name, who: payload.who, n: payload.ids.length, ids: payload.ids }); return { ok: true }; }
+      return { ok: false, error: 'local' };
+    }
+    if (!CFG.api) throw new Error('데이터 창구 주소가 없습니다');
+    const r = await fetch(CFG.api, { method: 'POST', body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error('데이터 창구 응답 ' + r.status);
+    return r.json();
+  }
+
+  const idb = {
+    open() {
+      return new Promise((res, rej) => {
+        const r = indexedDB.open('tongtong', 1);
+        r.onupgradeneeded = () => r.result.createObjectStore('kv');
+        r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+      });
+    },
+    async get(k) {
+      try { const db = await this.open(); return await new Promise(res => { const t = db.transaction('kv').objectStore('kv').get(k); t.onsuccess = () => res(t.result); t.onerror = () => res(null); }); }
+      catch (e) { return null; }
+    },
+    async set(k, v) {
+      try { const db = await this.open(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); }
+      catch (e) { /* 저장 못 해도 다음에 다시 받으면 됨 */ }
+    },
+  };
+
+  // ---------- 작은 도움 ----------
+  function busy(text) { const b = $('#busy'); if (text === false) { b.hidden = true; return; } $('#busy-text').textContent = text; b.hidden = false; }
+  let toastT = 0;
+  function toast(text, ms) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 3200); }
+  function dialog(html) { $('#dlg-body').innerHTML = html; $('#dlg').hidden = false; }
+  $('#dlg-close').onclick = () => { $('#dlg').hidden = true; };
+  $('#dlg').addEventListener('click', e => { if (e.target.id === 'dlg') $('#dlg').hidden = true; });
+  const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const kindsHtml = q => (q.kinds || []).map(k => `<span class="chip ${k === '수능' ? 'su' : k === '10월' ? 'oc' : 'gy'}">${k}</span>`).join('');
+  const lvTag = l => `<span class="lv ${LVCLS[l]}">${l}</span>`;
+  const md = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}월 ${+m[3]}일` : d; };
+
+  // ---------- 들어가기 ----------
+  function showLogin(msg) {
+    $('#login').hidden = false; $('#login-msg').textContent = msg || '';
+    $('#code').value = ''; $('#whoname').value = st.who; setTimeout(() => $('#code').focus(), 50);
+  }
+  $('#login-form').addEventListener('submit', async e => {
+    e.preventDefault();
+    st.code = $('#code').value.trim(); st.who = $('#whoname').value.trim();
+    localStorage.setItem('tt_who', st.who);
+    $('#login').hidden = true;
+    await load();
+  });
+  $('#logout').onclick = () => { localStorage.removeItem('tt_code'); st.code = ''; showLogin(); };
+
+  async function load() {
+    busy('문항은행을 확인하는 중…');
+    try {
+      const v = await api({ a: 'version', code: st.code });
+      if (!v.ok) { busy(false); localStorage.removeItem('tt_code'); return showLogin(v.error === 'code' ? '교사 코드가 맞지 않습니다.' : '불러오지 못했습니다: ' + (v.error || '')); }
+      localStorage.setItem('tt_code', st.code);
+      let cached = await idb.get('bank');
+      if (!cached || cached.version !== v.version) {
+        busy('문항은행을 내려받는 중… (새 문항이 올라온 뒤 처음 한 번만 조금 걸립니다)');
+        const b = await api({ a: 'bank', code: st.code });
+        if (!b.ok) throw new Error(b.error || '문항은행을 받지 못했습니다');
+        cached = { version: v.version, items: b.items, figs: b.figs };
+        await idb.set('bank', cached);
+      }
+      st.bank = cached; st.usage = v.usage || {}; st.updates = v.updates || []; st.sets = v.sets || [];
+      await setup();
+    } catch (e) {
+      busy(false);
+      showLogin('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 들어가 주세요. (' + e.message + ')');
+    }
+  }
+
+  async function setup() {
+    TT.setFigs(st.bank.figs);
+    st.pool = st.bank.items; st.byId = {}; st.pool.forEach(q => { st.byId[q.id] = q; });
+    const now = Date.now();
+    st.newIds = new Set();
+    st.updates.forEach(u => { if (now - Date.parse(u.date) < 31 * 864e5) (u.newIds || []).forEach(id => st.newIds.add(id)); });
+    st.pool.forEach(q => { q.isNew = st.newIds.has(q.id); });
+    $('#who').textContent = `인성고 통합과학${st.who ? ' · ' + st.who + ' 선생님' : ''} · 문항은행 ${st.pool.length}문항`;
+    $('#logout').hidden = !!CFG.local;
+    renderNews(); renderAreas(); renderLevels();
+    await Promise.all(['#fm', '#fq', '#fe'].map(s => frameDoc($(s))));
+    busy(false);
+    const last = JSON.parse(localStorage.getItem('tt_last') || 'null');
+    if (last && last.ids && last.ids.every(id => st.byId[id])) {
+      setFormat(last.n, true);
+      if (last.area && last.area.length === 6) { st.area = last.area; renderAreas(); }
+      $('#year').value = last.year || $('#year').value; $('#o-notag').checked = !!last.notag;
+      st.items = last.ids.map(id => st.byId[id]);
+      await typeset(false);
+    }
+  }
+
+  // ---------- 새 문항 소식 ----------
+  function renderNews() {
+    const u = st.updates.filter(x => (x.newIds || []).length).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+    const b = $('#news');
+    if (!u || Date.now() - Date.parse(u.date) > 31 * 864e5) { b.hidden = true; return; }
+    const seen = localStorage.getItem('tt_seen') === u.date;
+    b.innerHTML = `🔔 ${seen ? '' : '<b>'}새 문항 ${u.newIds.length}개${seen ? '' : '</b>'} · ${md(u.date)} 업데이트`;
+    b.hidden = false;
+    b.onclick = () => {
+      localStorage.setItem('tt_seen', u.date); renderNews();
+      const rows = u.newIds.map(id => st.byId[id]).filter(Boolean).map(q =>
+        `<tr><td>${lvTag(q.level)}</td><td>${SHORT[q.area]}</td><td>${q.subject}</td><td>${esc(q.title)} <div>${kindsHtml(q)}</div></td></tr>`).join('');
+      dialog(`<h2>새 문항 ${u.newIds.length}개 · ${md(u.date)}</h2>${u.note ? `<p class="muted">${esc(u.note)}</p>` : ''}` +
+        `<p class="muted">'새로 들어온 문항 먼저'를 켜 두면 뽑을 때 이 문항들이 먼저 들어갑니다. 목록에는 <span class="new">새</span> 표시가 붙습니다.</p>` +
+        `<table><thead><tr><th>난이도</th><th>영역</th><th>과목</th><th>문항</th></tr></thead><tbody>${rows}</tbody></table>`);
+    };
+  }
+
+  // ---------- 왼쪽 조건 ----------
+  function setFormat(n, quiet) {
+    st.n = n; $('#f' + n).checked = true;
+    st.area = FORMATS[n].area.slice();
+    renderAreas(); renderLevels();
+    if (!quiet && st.items.length && st.items.length !== n) $('#draw-msg').textContent = `${n}문항으로 바꿨습니다. 🎲 무작위로 뽑기를 누르면 새 세트가 나옵니다.`;
+  }
+  document.querySelectorAll('input[name=fmt]').forEach(r => r.addEventListener('change', () => setFormat(+r.value)));
+
+  function renderAreas() {
+    const have = {}; st.pool.forEach(q => { have[q.area] = (have[q.area] || 0) + 1; });
+    $('#areas').innerHTML = AREAS.map((a, i) => {
+      const h = have[a] || 0, need = st.area[i];
+      const cls = need > h ? 'over' : (need && h <= need * 2 ? 'warn' : '');
+      const note = need > h ? ' · 모자람' : (cls === 'warn' ? ' · 부족' : '');
+      return `<div class="ar ${cls}" title="${cls === 'warn' ? '문항이 적어 뽑을 때마다 같은 문항이 나오기 쉽습니다' : ''}"><div>${a}</div>` +
+        `<div class="step"><button data-i="${i}" data-d="-1" aria-label="${a} 줄이기">−</button><b>${need}</b><button data-i="${i}" data-d="1" aria-label="${a} 늘리기">+</button></div>` +
+        `<div class="muted">은행 ${h}개${note}</div></div>`;
+    }).join('');
+    const s = st.area.reduce((x, y) => x + y, 0);
+    const el = $('#area-sum'); el.textContent = `(합 ${s} / ${st.n})`; el.classList.toggle('bad', s !== st.n);
+    $('#draw').disabled = s !== st.n || !st.pool.length;
+    $('#draw').title = s !== st.n ? `영역별 문항 수의 합을 ${st.n}으로 맞춰 주세요` : '';
+  }
+  $('#areas').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    const i = +b.dataset.i; st.area[i] = Math.max(0, Math.min(st.n, st.area[i] + +b.dataset.d)); renderAreas();
+  });
+
+  function renderLevels() {
+    const L = FORMATS[st.n].level;
+    const pt = st.n === 25 ? { '하': '1.5점', '중': '2점', '상': '2.5점' } : { '하': '2점', '중': '2·3점', '상': '3점' };
+    $('#lvbar').innerHTML = ['하', '중', '상'].map(l => `<div style="flex:${L[l]}">${l} ${L[l]} · ${pt[l]}</div>`).join('');
+    $('#lvnote').textContent = st.n === 25 ? '평가원 2028 예시처럼 1.5점 8 · 2점 9 · 2.5점 8 (50점, 40분)'
+      : '2027 수능처럼 2점 10 · 3점 10 (50점). 상과 뒤쪽 중 문항이 3점';
+  }
+
+  const opts = () => ({ avoidUsed: $('#o-used').checked, preferNew: $('#o-new').checked, usage: st.usage, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
+
+  $('#draw').onclick = async () => {
+    const f = FORMATS[st.n];
+    const r = PICK.choose(st.pool, st.area, f.level, opts());
+    st.items = r.items;
+    const notes = [];
+    r.short.forEach(s => notes.push(`${s.area}: 은행에 ${s.have}개뿐이라 ${s.have}개만 넣었습니다.`));
+    const lv = { '하': 0, '중': 0, '상': 0 }; st.items.forEach(q => { lv[q.level]++; });
+    const off = ['하', '중', '상'].filter(l => lv[l] !== f.level[l]);
+    if (off.length) notes.push(`난이도를 정확히 맞추지 못했습니다: ${['하', '중', '상'].map(l => `${l} ${lv[l]}/${f.level[l]}`).join(' · ')} (영역별 문항이 모자람)`);
+    $('#draw-msg').textContent = notes.join(' ');
+    await typeset(true);
+    showTab('list');
+  };
+
+  $('#o-notag').addEventListener('change', () => { if (st.items.length) typeset(false); });
+  $('#year').addEventListener('change', () => { if (st.items.length) typeset(false); });
+
+  // ---------- 조판 ----------
+  function frameDoc(f) {
+    return new Promise(res => {
+      if (f.dataset.ready) return res(f.contentDocument);
+      f.addEventListener('load', () => { f.dataset.ready = '1'; res(f.contentDocument); }, { once: true });
+      f.src = 'paper.html?v=52e1882b';
+    });
+  }
+
+  async function typeset(reorder) {
+    if (!st.items.length) return;
+    busy('시험지를 짜는 중…');
+    await nextFrame();
+    try {
+      const doc = await frameDoc($('#fm'));
+      const tag = !$('#o-notag').checked, year = $('#year').value.trim() || '2026학년도';
+      if (reorder) {                                  // 높이를 한 번 재고, 순서를 바꿔 가며 쪽 수가 가장 적은 순서를 찾는다
+        const order = { '하': 0, '중': 1, '상': 2 };
+        const base = st.items.slice().sort((a, b) => order[a.level] - order[b.level]);
+        const p0 = TT.assignPoints(base);
+        const m = await TT.measure(doc, TT.questionBlocks(base, p0, tag), TT.head(year, '문제지', { note: TT.scoreNote(p0) }));
+        const idx = new Map(base.map((q, i) => [q.id, i]));
+        const cap = TT.FIRST_CAP - m.headMm;
+        const sim = seq => {
+          const ix = seq.map(q => idx.get(q.id)).concat([base.length]);
+          const H = {}; Object.keys(m.heights).forEach(fs => { H[fs] = ix.map(k => m.heights[fs][k]); });
+          const M = ix.map(k => m.margins[k]);
+          return TT.packScore(TT.pack(H, M, cap, true), H, M, cap);
+        };
+        st.items = PICK.bestOrder(st.items, sim, { seed: opts().seed, tries: 1200 });
+      }
+      st.points = TT.assignPoints(st.items);
+      const qb = TT.questionBlocks(st.items, st.points, tag);
+      const hq = TT.head(year, '문제지', { note: TT.scoreNote(st.points) });
+      const mq = await TT.measure(doc, qb, hq);
+      const pq = TT.pack(mq.heights, mq.margins, TT.FIRST_CAP - mq.headMm, true);
+      const eb = TT.explBlocks(st.items, st.points);
+      const he = TT.head(year, '정답 및 해설', { gyo: false, idrow: false }) + TT.ansGrid(st.items, st.points);
+      const me = await TT.measure(doc, eb, he);
+      const pe = TT.pack(me.heights, me.margins, TT.FIRST_CAP - me.headMm, false);
+      st.docs = { q: { pages: pq, pageOf: TT.pageOf(pq) }, e: { pages: pe, pageOf: TT.pageOf(pe) } };
+      await fill($('#fq'), TT.sheets(pq, qb, hq));
+      await fill($('#fe'), TT.sheets(pe, eb, he));
+      localStorage.setItem('tt_last', JSON.stringify({ n: st.items.length, ids: st.items.map(q => q.id), area: st.area, year, notag: !tag }));
+      renderList(); renderMini(); renderNav();
+      ['#save', '#reorder', '#print-q', '#print-e'].forEach(s => { $(s).disabled = false; });
+    } catch (e) {
+      console.error(e); toast('시험지를 짜다가 문제가 생겼습니다: ' + e.message, 6000);
+    }
+    busy(false);
+  }
+
+  async function fill(f, html) {
+    const doc = await frameDoc(f);
+    doc.body.className = 'preview';
+    doc.body.innerHTML = html;
+    await TT.ready(doc);
+    fitZoom(f);
+  }
+
+  function fitZoom(f) {
+    const doc = f.contentDocument; if (!doc || !doc.body) return;
+    const w = f.clientWidth || f.parentElement.clientWidth, h = f.clientHeight || f.parentElement.clientHeight;
+    if (!w || !h) return;
+    const PW = 793.7, PH = 1122.5;
+    let z = Math.min((w - 36) / (2 * PW), (h - 24) / PH);
+    if (z < 0.3) z = Math.min((w - 24) / PW, 1);
+    doc.body.style.setProperty('--z', Math.max(0.15, z).toFixed(4));
+  }
+  window.addEventListener('resize', () => { fitZoom($('#fq')); fitZoom($('#fe')); });
+
+  // ---------- 오른쪽: 목록·미리보기 ----------
+  function renderList() {
+    const items = st.items, pts = st.points;
+    $('#empty').hidden = items.length > 0;
+    const ans = [0, 0, 0, 0, 0]; const sj = {}; items.forEach(q => { ans[q.ans - 1]++; sj[q.subject] = (sj[q.subject] || 0) + 1; });
+    const tot = +pts.reduce((a, b) => a + b, 0).toFixed(2);
+    $('#sum').innerHTML = items.length ? [
+      `정답 분포 <b>${ans.map((c, i) => NUM[i] + c).join(' ')}</b>`,
+      `과목 <b>물 ${sj['물리'] || 0} · 화 ${sj['화학'] || 0} · 생 ${sj['생명'] || 0} · 지 ${sj['지구'] || 0}</b>`,
+      `배점 합 <b>${tot}점</b>`,
+      `<b>${items.length}문항</b> ${TT.scoreScheme(items.length) === '2028' ? '2028 수능형' : TT.scoreScheme(items.length) === '2027' ? '2027 수능형' : ''}`,
+    ].map(t => `<div class="card">${t}</div>`).join('') : '';
+    $('#rows').innerHTML = items.map((q, i) => {
+      const used = st.usage[q.id] ? `<span class="muted" title="우리 학교 세트에 쓰인 횟수"> · ${st.usage[q.id]}번 씀</span>` : '';
+      return `<tr data-id="${q.id}"><td class="n">${i + 1}</td><td>${lvTag(q.level)}</td><td class="pt">${+pts[i]}</td><td>${SHORT[q.area]}</td><td>${q.subject}</td>` +
+        `<td class="tt">${esc(q.title)}${q.isNew ? '<span class="new">새</span>' : ''}${used}<div>${kindsHtml(q)}</div></td>` +
+        `<td class="an">${NUM[q.ans - 1]}</td><td><button class="sw" data-re="${i}" title="이 문항만 다시 뽑기" aria-label="${i + 1}번 다시 뽑기">↻</button></td></tr>`;
+    }).join('');
+    const d = st.docs;
+    $('#pages').textContent = d ? `문제지 ${d.q.pages.length}쪽 · 해설 ${d.e.pages.length}쪽` : '';
+  }
+
+  function renderMini() {
+    const po = st.docs ? st.docs.q.pageOf : {};
+    $('#mini').innerHTML = st.items.map((q, i) =>
+      `<li data-p="${po[i] || 1}" data-i="${i}">${lvTag(q.level)}<b>${i + 1}</b><span class="t" title="${esc(q.title)}">${esc(q.title)}</span>` +
+      `<button class="sw" data-re="${i}" title="이 문항만 다시 뽑기" aria-label="${i + 1}번 다시 뽑기">↻</button></li>`).join('');
+  }
+
+  function renderNav() {
+    if (!st.docs) { $('#pnav').innerHTML = ''; return; }
+    const n = st.docs[st.kind].pages.length;
+    let h = '';
+    for (let p = 1; p <= n; p += 2) h += `<button data-go="${p}" class="${p === st.page || p + 1 === st.page ? 'on' : ''}">${p}${p + 1 <= n ? '–' + (p + 1) : ''}쪽</button>`;
+    h += `<span class="muted">&nbsp;${st.kind === 'q' ? '문제지' : '정답·해설'} ${n}쪽 · 인쇄하면 이대로 나옵니다</span>`;
+    $('#pnav').innerHTML = h;
+  }
+  $('#pnav').addEventListener('click', e => { const b = e.target.closest('button[data-go]'); if (b) go(+b.dataset.go); });
+
+  function go(p) {
+    const f = st.kind === 'q' ? $('#fq') : $('#fe');
+    const s = f.contentDocument && f.contentDocument.querySelector(`.sheet[data-page="${p}"]`);
+    if (s) s.scrollIntoView({ block: 'start' });
+    st.page = p; renderNav();
+  }
+
+  function showTab(t) {
+    st.tab = t;
+    ['list', 'q', 'e'].forEach(x => $('#t-' + x).classList.toggle('on', x === t));
+    $('#p-list').classList.toggle('on', t === 'list');
+    $('#p-pv').classList.toggle('on', t !== 'list');
+    $('#wrap').classList.toggle('pv', t !== 'list');
+    if (t !== 'list') {
+      st.kind = t; st.page = 1;
+      $('#fq').hidden = t !== 'q'; $('#fe').hidden = t !== 'e';
+      document.querySelector('.pvbox').classList.toggle('wide', t === 'e');
+      requestAnimationFrame(() => { fitZoom($('#fq')); fitZoom($('#fe')); renderNav(); });
+    }
+  }
+  document.querySelectorAll('.tabs button[data-tab]').forEach(b => { b.onclick = () => showTab(b.dataset.tab); });
+  $('#open-side').onclick = () => showTab('list');
+
+  $('#mini').addEventListener('click', e => {
+    if (e.target.closest('[data-re]')) return;
+    const li = e.target.closest('li'); if (!li) return;
+    document.querySelectorAll('#mini li').forEach(x => x.classList.toggle('on', x === li));
+    go(+li.dataset.p);
+  });
+
+  // ↻ 한 문항만 다시 뽑기
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-re]'); if (!b) return;
+    const i = +b.dataset.re;
+    const q = PICK.replaceOne(st.pool, st.items, i, FORMATS[st.items.length] ? FORMATS[st.items.length].level : FORMATS[25].level, opts());
+    if (!q) return toast('같은 영역에 바꿀 문항이 더 없습니다.');
+    const old = st.items[i];
+    st.items[i] = q;
+    await typeset(true);
+    toast(`'${plain(old.title)}' → '${plain(q.title)}'(으)로 바꿨습니다.`);
+    const row = document.querySelector(`#rows tr[data-id="${q.id}"]`);
+    if (row) { row.classList.add('flash'); row.scrollIntoView({ block: 'nearest' }); setTimeout(() => row.classList.remove('flash'), 1600); }
+  });
+
+  $('#reorder').onclick = () => typeset(true);
+
+  // ---------- 저장·인쇄 ----------
+  $('#save').onclick = () => {
+    const d = new Date(); const def = `통통 ${st.items.length}문항 ${d.getMonth() + 1}월 ${d.getDate()}일`;
+    dialog(`<h2>세트 저장</h2><p class="muted">우리 학교 세트 기록에 남습니다. 다음에 '이미 쓴 문항은 뒤로'로 뽑을 때 이 문항들은 덜 나오고, '📂 저장한 세트'에서 같은 시험지를 다시 열 수 있습니다.</p>` +
+      `<label>세트 이름<input id="setname" value="${esc(def)}" maxlength="40"></label><div><button class="btn pri" id="setsave">저장</button></div>`);
+    $('#setname').focus(); $('#setname').select();
+    $('#setsave').onclick = async () => {
+      const name = $('#setname').value.trim() || def;
+      busy('저장하는 중…');
+      try {
+        const r = await api({ a: 'saveSet', code: st.code, who: st.who, name, ids: st.items.map(q => q.id), points: st.points, year: $('#year').value.trim() });
+        if (!r.ok) throw new Error(r.error || '');
+        st.items.forEach(q => { st.usage[q.id] = (st.usage[q.id] || 0) + 1; });
+        st.sets.unshift({ date: new Date().toISOString().slice(0, 10), name, who: st.who, n: st.items.length, ids: st.items.map(q => q.id) });
+        $('#dlg').hidden = true; renderList(); toast('세트를 저장했습니다.');
+      } catch (e) { toast('저장하지 못했습니다: ' + e.message, 6000); }
+      busy(false);
+    };
+  };
+
+  $('#sets').onclick = () => {
+    if (!st.sets.length) return dialog('<h2>저장한 세트</h2><p class="muted">아직 저장한 세트가 없습니다. 시험지를 뽑은 뒤 💾 세트 저장을 누르면 여기에 모입니다.</p>');
+    dialog('<h2>저장한 세트</h2><p class="muted">누르면 그 시험지를 그대로(같은 문항·같은 순서) 다시 엽니다.</p>' +
+      '<table><thead><tr><th>날짜</th><th>이름</th><th>선생님</th><th>문항</th></tr></thead><tbody>' +
+      st.sets.map((s, i) => `<tr class="click" data-set="${i}"><td>${esc(s.date)}</td><td>${esc(s.name)}</td><td>${esc(s.who || '')}</td><td>${s.n || (s.ids || []).length}</td></tr>`).join('') +
+      '</tbody></table>');
+    $('#dlg-body').onclick = async e => {
+      const tr = e.target.closest('tr[data-set]'); if (!tr) return;
+      const s = st.sets[+tr.dataset.set];
+      const items = (s.ids || []).map(id => st.byId[id]).filter(Boolean);
+      if (!items.length) return toast('이 세트의 문항이 지금 문항은행에 없습니다.');
+      $('#dlg').hidden = true; $('#dlg-body').onclick = null;
+      if (FORMATS[items.length]) setFormat(items.length, true);
+      st.items = items; await typeset(false); showTab('list');
+      if (items.length < (s.ids || []).length) toast(`${(s.ids || []).length - items.length}문항은 문항은행에서 빠져서 뺐습니다.`, 5000);
+    };
+  };
+
+  async function doPrint(k) {
+    showTab(k);
+    await nextFrame();
+    const f = k === 'q' ? $('#fq') : $('#fe');
+    toast("인쇄 창의 '대상'에서 'PDF로 저장'을 고르면 PDF 파일로 받을 수 있습니다.", 6000);
+    f.contentWindow.focus();
+    f.contentWindow.print();
+  }
+  $('#print-q').onclick = () => doPrint('q');
+  $('#print-e').onclick = () => doPrint('e');
+
+  // ---------- 시작 ----------
+  if (CFG.local) { st.code = 'local'; load(); }
+  else if (st.code) load();
+  else showLogin();
+
+  window.__tt = st;          // 점검용
+})();

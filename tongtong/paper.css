@@ -1,0 +1,110 @@
+/* 통통 시험지 스타일 — Chromium(Playwright)으로 A4 PDF를 만든다. 쪽 나눔은 render.py가 직접 한다. */
+@font-face { font-family: 'TT Serif'; font-weight: 400; src: url('fonts/serif-400.woff2?v=b67bfa81') format('woff2'); }
+@font-face { font-family: 'TT Serif'; font-weight: 700 900; src: url('fonts/serif-700.woff2?v=a0cfb4c2') format('woff2'); }
+@font-face { font-family: 'TT Sans'; font-weight: 400; src: url('fonts/sans-400.woff2?v=f39f9fcd') format('woff2'); }
+@font-face { font-family: 'TT Sans'; font-weight: 500; src: url('fonts/sans-500.woff2?v=ea206512') format('woff2'); }
+@font-face { font-family: 'TT Sans'; font-weight: 700; src: url('fonts/sans-700.woff2?v=ac755869') format('woff2'); }
+@font-face { font-family: 'TT Sans'; font-weight: 900; src: url('fonts/sans-900.woff2?v=1a1e2552') format('woff2'); }
+:root { --serif: 'TT Serif', 'Noto Serif CJK KR', 'Batang', serif; --sans: 'TT Sans', 'Noto Sans CJK KR', 'Malgun Gothic', sans-serif; --blue: #1f4e9c; }
+@page { size: A4; margin: 0; }
+html { word-break: keep-all; overflow-wrap: break-word; font-family: var(--serif); font-size: 9.6pt; line-height: 1.6; color: #111;
+       -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+body { margin: 0; }
+.sheet { width: 210mm; height: 297mm; position: relative; box-sizing: border-box; padding: 16mm 13mm 12.6mm 13mm; overflow: hidden; break-after: page;
+         display: flex; flex-direction: column; }
+/* 가운데 세로줄은 문항 양과 상관없이 항상 쪽 번호 상자 바로 위(위에서 284.4mm)까지. 문항이 들어가는 높이는 render.py의 COL_CAP·FIRST_CAP(아래 15mm 기준)로 따로 정한다. */
+.sheet.first { padding-top: 12mm; }
+.sheet:last-child { break-after: auto; }
+/* 머리말·꼬리말 */
+.hd { position: absolute; top: 3.5mm; left: 13mm; right: 13mm; height: 10mm; display: flex; align-items: flex-end; justify-content: space-between; }
+.hd .c { position: absolute; left: 0; right: 0; bottom: 0; text-align: center; font: 900 17pt var(--sans); line-height: 1; }
+.hd .pn { font: 700 15pt var(--sans); line-height: 1; white-space: pre; }
+.hd .badge { font: 900 12pt var(--sans); color: #fff; background: var(--blue); border-radius: 8px; padding: 1mm 3mm; line-height: 1.2; }
+.ft { position: absolute; bottom: 7mm; left: 0; right: 0; text-align: center; }
+.ft span { display: inline-block; border: 1px solid #111; padding: 0 3mm; font: 700 9pt var(--sans); line-height: 1.5; }
+.tab { position: absolute; right: 4mm; top: 42mm; width: 7mm; background: #9a9a9a; color: #fff; border-radius: 3px;
+       font: 900 11pt var(--sans); text-align: center; padding: 3mm 0; line-height: 1.25; }
+/* 1쪽 머리 */
+.head { text-align: center; position: relative; margin-bottom: 3mm; }
+.head .sub { font: 500 15pt var(--sans); letter-spacing: 0.5pt; }
+.head .sub b { font-weight: 900; color: var(--blue); }
+.head .pno { position: absolute; right: 0; top: -2mm; font: 700 30pt var(--serif); }
+.head .row2 { display: flex; align-items: center; justify-content: center; margin-top: 1mm; }
+.head .gyo { position: absolute; left: 0; bottom: 3mm; border: 1.2px solid #111; border-radius: 20px; padding: 0.5mm 5mm; font: 700 12pt var(--serif); }
+.head .title { white-space: nowrap; font: 900 30pt var(--sans); letter-spacing: -0.5pt; }
+.head .title small { font: 900 20pt var(--sans); }
+.idrow { display: flex; justify-content: center; gap: 4mm; margin: 1mm 0 3mm; }
+.idrow table { border-collapse: collapse; }
+.idrow td { border: 1px solid #111; height: 8mm; font: 700 11pt var(--sans); padding: 0 2mm; }
+.idrow td.blank { width: 36mm; } .idrow td.cell { width: 5mm; padding: 0; }
+.rule { border-top: 2px solid #111; margin-bottom: 4mm; }
+/* 2단 */
+.page { display: flex; flex: 1 1 auto; min-height: 0; }
+.page .col { width: 50%; box-sizing: border-box; }
+.page .col.l { padding-right: 4.5mm; border-right: 1.6px solid #111; }
+.page .col.r { padding-left: 4.5mm; }
+.page .col > :last-child { margin-bottom: 0; }
+/* 문항 */
+/* --gs: 문항 사이 간격 배율, --fs: 그림 크기 배율. 단이 조금 모자랄 때 render.py가 단마다 줄인다. */
+.q { margin-bottom: calc(7mm * var(--gs, 1)); }
+.q .stem { text-indent: -5.2mm; padding-left: 5.2mm; text-align: justify; }
+.q .num { font: italic 700 11.5pt var(--serif); margin-right: 1mm; }
+/* 상·중·하 표시(교사 요청 2026-12-09): 하 = 테두리만, 중 = 옅은 회색, 상 = 검정 바탕 */
+.q .lv { display: inline-block; text-indent: 0; font: 700 7.6pt var(--sans); line-height: 1; padding: 0.55mm 0.9mm 0.45mm;
+         border: 0.8px solid #111; border-radius: 1.2mm; margin-right: 0.6mm; vertical-align: 0.4mm; }
+.q .lv1 { background: #d9d9d9; } .q .lv2 { background: #111; color: #fff; }
+.pnote { text-align: right; font: 500 8.6pt var(--sans); margin: -1.5mm 0 1.5mm; }
+.ask { margin: 1.5mm 0 0; text-indent: 3mm; text-align: left; }
+/* 자료 표(수능식: 위·아래 굵은 선, 칸 가운데 정렬) */
+table.dt { border-collapse: collapse; margin: 2mm auto; font-size: 9.6pt; line-height: 1.35; }
+table.dt th, table.dt td { border: 0.8px solid #111; padding: 0.9mm 2.2mm; text-align: center; font-weight: 400; }
+table.dt tr:first-child th, table.dt tr:first-child td { border-top: 1.4px solid #111; }
+table.dt tr:last-child td { border-bottom: 1.4px solid #111; }
+table.dt th:first-child, table.dt td:first-child { border-left: none; }
+table.dt th:last-child, table.dt td:last-child { border-right: none; }
+table.dt th { background: #f2f2f2; }
+.stem2 { margin: 1.5mm 0 0; text-align: justify; }
+.fig { text-align: center; margin: 2mm 0; } .fig img { max-width: 100%; }
+.data { border: 1px solid #111; padding: 2mm 3mm; margin: 2mm 0; }
+.data p { margin: 0 0 0.6mm; padding-left: 6mm; text-indent: -6mm; }
+.data p.h { padding-left: 0; text-indent: 0; margin-top: 1mm; }
+.data .birdwrap { display: flex; gap: 2mm; align-items: center; } .data .birdwrap img { width: calc(22mm * var(--fs, 1)); }
+.data .tbl { text-align: center; margin-top: 1.5mm; } .data .tbl img { width: calc(90% * var(--fs, 1)); }
+.bogi { border: 1px solid #111; margin: 4mm 0 2.5mm; padding: 3mm 3mm 1.5mm; position: relative; }
+.bogi .lab { position: absolute; top: -2.6mm; left: 0; right: 0; text-align: center; line-height: 1; }
+.bogi .lab span { background: #fff; padding: 0 2mm; font-size: 9.6pt; letter-spacing: 2pt; }
+.bogi p { margin: 0 0 0.8mm; padding-left: 4.6mm; text-indent: -4.6mm; }
+.bogi p.tall { line-height: 2.7; margin: 0.6mm 0; }
+table.ch { width: 100%; border-collapse: collapse; margin-top: 1mm; table-layout: fixed; }
+table.ch td { padding: 0; white-space: nowrap; }
+.frac { display: inline-block; vertical-align: middle; text-align: center; font-size: 8.4pt; line-height: 1.35; margin: 0 1.2mm; text-indent: 0; }
+.frac span { display: block; padding: 0 0.8mm; text-indent: 0; } .frac span:first-child { border-bottom: 0.8px solid #111; }
+.end { border: 1px solid #111; padding: 2.5mm 4mm; margin-top: calc(4mm * var(--gs, 1)); font: 700 9.5pt var(--sans); }
+sub, sup { font-size: 70%; line-height: 0; }
+/* 정답·해설 */
+.ansgrid { width: 100%; border-collapse: collapse; margin: 0 0 4mm; }
+.ansgrid td { border: 1px solid #111; text-align: center; padding: 1.2mm 0; font: 700 10.5pt var(--sans); }
+.ansgrid td.h { background: #eef2f9; }
+.ansgrid .pt { display: block; font: 400 7.4pt var(--sans); color: #555; line-height: 1.2; }
+.ex { margin-bottom: calc(5mm * var(--gs, 1)); }
+.ex h3 { font: 700 10.5pt var(--sans); margin: 0 0 1mm; }
+.ex h3 .ans { float: right; color: var(--blue); }
+.ex .meta { font: 400 8.2pt var(--sans); color: #555; margin-bottom: 1mm; }
+.ex p { margin: 0 0 1mm; text-align: left; } .ex .k { font: 700 9pt var(--sans); }
+.ex .up { margin: 1.5mm 0 1mm; padding: 1.2mm 2.5mm; border: 0.8px dashed #555; border-left: 2.5px solid var(--blue); background: #f3f6fb; text-align: left; }
+.ex .up .k { color: var(--blue); }
+/* 측정용 */
+#measure { position: absolute; left: 0; top: 0; }
+#measure .box { width: 87mm; }
+#measure .head-box { width: 184mm; display: flow-root; }   /* 아래 줄(.rule)의 여백까지 높이에 넣는다 */
+
+/* ---- 화면 미리보기(인쇄에는 쓰이지 않음). 화면_만들기.py가 tongtong/style.css 뒤에 붙인다 ---- */
+@media screen {
+  html { background: #e9ecf1; }
+  body.preview { padding: 12px; display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start; gap: 12px; zoom: var(--z, 0.5); }
+  body.preview .sheet { background: #fff; box-shadow: 0 2px 10px rgba(0, 0, 0, .18); flex: none; }
+}
+@media print {
+  html { background: none; }
+  body.preview { zoom: 1 !important; padding: 0; display: block; }
+}
