@@ -101,7 +101,9 @@
 
   async function setup() {
     TT.setFigs(st.bank.figs);
-    st.pool = st.bank.items; st.byId = {}; st.pool.forEach(q => { st.byId[q.id] = q; });
+    // 보류(hold) 문항은 저장한 세트를 다시 열 때만 쓰고, 새로 뽑을 때는 쓰지 않는다.
+    st.byId = {}; st.bank.items.forEach(q => { st.byId[q.id] = q; });
+    st.pool = st.bank.items.filter(q => !q.hold);
     const now = Date.now();
     st.newIds = new Set();
     st.updates.forEach(u => { if (now - Date.parse(u.date) < 31 * 864e5) (u.newIds || []).forEach(id => st.newIds.add(id)); });
@@ -281,17 +283,21 @@
     $('#rows').innerHTML = items.map((q, i) => {
       const used = st.usage[q.id] ? `<span class="muted" title="우리 학교 세트에 쓰인 횟수"> · ${st.usage[q.id]}번 씀</span>` : '';
       return `<tr data-id="${q.id}"><td class="n">${i + 1}</td><td>${lvTag(q.level)}</td><td class="pt">${+pts[i]}</td><td>${SHORT[q.area]}</td><td>${q.subject}</td>` +
-        `<td class="tt">${esc(q.title)}${q.isNew ? '<span class="new">새</span>' : ''}${used}<div>${kindsHtml(q)}</div></td>` +
+        `<td class="tt">${esc(q.title)}${q.isNew ? '<span class="new">새</span>' : ''}${holdTag(q)}${used}<div>${kindsHtml(q)}</div></td>` +
         `<td class="an">${NUM[q.ans - 1]}</td><td><button class="sw" data-re="${i}" title="이 문항만 다시 뽑기" aria-label="${i + 1}번 다시 뽑기">↻</button></td></tr>`;
     }).join('');
     const d = st.docs;
     $('#pages').textContent = d ? `문제지 ${d.q.pages.length}쪽 · 해설 ${d.e.pages.length}쪽` : '';
   }
 
+  function holdTag(q) {
+    return q.hold ? '<span class="hold" title="지금은 쓰지 않는 예전 판(보류)입니다. 새로 뽑을 때는 나오지 않습니다. ↻로 바꿀 수 있습니다.">보류</span>' : '';
+  }
+
   function renderMini() {
     const po = st.docs ? st.docs.q.pageOf : {};
     $('#mini').innerHTML = st.items.map((q, i) =>
-      `<li data-p="${po[i] || 1}" data-i="${i}">${lvTag(q.level)}<b>${i + 1}</b><span class="t" title="${esc(q.title)}">${esc(q.title)}</span>` +
+      `<li data-p="${po[i] || 1}" data-i="${i}">${lvTag(q.level)}<b>${i + 1}</b><span class="t" title="${esc(q.title)}">${esc(q.title)}</span>${holdTag(q)}` +
       `<button class="sw" data-re="${i}" title="이 문항만 다시 뽑기" aria-label="${i + 1}번 다시 뽑기">↻</button></li>`).join('');
   }
 
@@ -385,7 +391,11 @@
       $('#dlg').hidden = true; $('#dlg-body').onclick = null;
       if (FORMATS[items.length]) setFormat(items.length, true);
       st.items = items; await typeset(false); showTab('list');
-      if (items.length < (s.ids || []).length) toast(`${(s.ids || []).length - items.length}문항은 문항은행에서 빠져서 뺐습니다.`, 5000);
+      const msg = [];
+      if (items.length < (s.ids || []).length) msg.push(`${(s.ids || []).length - items.length}문항은 문항은행에서 빠져서 뺐습니다.`);
+      const nh = items.filter(q => q.hold).length;
+      if (nh) msg.push(`${nh}문항은 지금은 쓰지 않는 예전 판(보류)입니다. 그대로 써도 되고, ↻로 바꿀 수 있습니다.`);
+      if (msg.length) toast(msg.join(' '), 7000);
     };
   };
 

@@ -28,6 +28,7 @@ button, input { font: inherit; }
 .chip { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 10px; background: #eef1f5; color: var(--sub); margin-right: 3px; }
 .chip.su { background: #e6efff; color: #1f4e9c; } .chip.oc { background: #e8f6ee; color: #1e7a45; } .chip.gy { background: #f6ecfb; color: #7a3a99; }
 .new { font-size: 10px; font-weight: 700; color: var(--red); border: 1px solid #f2b8b0; border-radius: 3px; padding: 0 3px; margin-left: 4px; }
+.hold { font-size: 10px; font-weight: 700; color: #8a6d1f; background: #fff6dc; border: 1px solid #ecd38a; border-radius: 3px; padding: 0 3px; margin-left: 4px; white-space: nowrap; }
 
 .wrap { display: grid; grid-template-columns: 360px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 18px; padding: 18px 24px; height: calc(100vh - 56px); }
 .side { padding: 18px; overflow: auto; }
