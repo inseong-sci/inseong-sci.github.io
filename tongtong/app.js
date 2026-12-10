@@ -49,7 +49,13 @@
       try { const db = await this.open(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(v, k); t.oncomplete = res; t.onerror = res; }); }
       catch (e) { /* 저장 못 해도 다음에 다시 받으면 됨 */ }
     },
+    async del(k) {
+      try { const db = await this.open(); await new Promise(res => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').delete(k); t.oncomplete = res; t.onerror = res; }); }
+      catch (e) { /* 없으면 그만 */ }
+    },
   };
+  // 보관한 문항 묶음이 온전한지(판 번호만 맞고 문항이 비어 있으면 다시 받는다, 2026-12-10)
+  const goodBank = b => !!b && Array.isArray(b.items) && b.items.length > 0 && b.items.every(q => q && q.id) && !!b.figs && typeof b.figs === 'object';
 
   // ---------- 작은 도움 ----------
   function busy(text) { const b = $('#busy'); if (text === false) { b.hidden = true; return; } $('#busy-text').textContent = text; b.hidden = false; }
@@ -79,23 +85,29 @@
 
   async function load() {
     busy('문항은행을 확인하는 중…');
+    let stage = '확인';
     try {
       const v = await api({ a: 'version', code: st.code });
       if (!v.ok) { busy(false); localStorage.removeItem('tt_code'); return showLogin(v.error === 'code' ? '교사 코드가 맞지 않습니다.' : '불러오지 못했습니다: ' + (v.error || '')); }
       localStorage.setItem('tt_code', st.code);
       let cached = await idb.get('bank');
-      if (!cached || cached.version !== v.version) {
+      if (!cached || cached.version !== v.version || !goodBank(cached)) {
+        stage = '받기';
         busy('문항은행을 내려받는 중… (새 문항이 올라온 뒤 처음 한 번만 조금 걸립니다)');
         const b = await api({ a: 'bank', code: st.code });
         if (!b.ok) throw new Error(b.error || '문항은행을 받지 못했습니다');
+        if (!goodBank(b)) throw new Error('받은 문항은행이 비어 있습니다');
         cached = { version: v.version, items: b.items, figs: b.figs };
         await idb.set('bank', cached);
       }
-      st.bank = cached; st.usage = v.usage || {}; st.updates = v.updates || []; st.sets = v.sets || [];
+      stage = '화면';
+      st.bank = cached; st.usage = v.usage || {}; st.updates = Array.isArray(v.updates) ? v.updates : []; st.sets = Array.isArray(v.sets) ? v.sets : [];
       await setup();
     } catch (e) {
+      console.error(e);
       busy(false);
-      showLogin('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 들어가 주세요. (' + e.message + ')');
+      await idb.del('bank'); localStorage.removeItem('tt_last');   // 다음에 들어올 때는 처음부터 새로 받는다
+      showLogin('불러오지 못했습니다. 인터넷 연결을 확인하고 다시 들어가 주세요. (' + stage + ': ' + e.message + ')');
     }
   }
 
@@ -113,14 +125,19 @@
     renderNews(); renderAreas(); renderLevels();
     await Promise.all(['#fm', '#fq', '#fe'].map(s => frameDoc($(s))));
     busy(false);
-    const last = JSON.parse(localStorage.getItem('tt_last') || 'null');
-    if (last && last.ids && last.ids.every(id => st.byId[id])) {
-      setFormat(last.n, true);
-      if (last.area && last.area.length === 6) { st.area = last.area; renderAreas(); }
-      $('#year').value = last.year || $('#year').value; $('#o-notag').checked = !!last.notag;
-      st.items = last.ids.map(id => st.byId[id]);
-      await typeset(false);
-    }
+    // 지난번 시험지 다시 펴기. 기록이 이상하면 버리고 빈 화면으로 시작한다(들어가기를 막지 않게).
+    try {
+      const last = JSON.parse(localStorage.getItem('tt_last') || 'null');
+      if (last && Array.isArray(last.ids) && last.ids.length && last.ids.every(id => st.byId[id])) {
+        if (FORMATS[last.n]) {                      // 20·25문항일 때만 형식을 바꾼다(저장 세트는 12문항 등도 있음)
+          setFormat(last.n, true);
+          if (Array.isArray(last.area) && last.area.length === 6) { st.area = last.area; renderAreas(); }
+        }
+        $('#year').value = last.year || $('#year').value; $('#o-notag').checked = !!last.notag;
+        st.items = last.ids.map(id => st.byId[id]);
+        await typeset(false);
+      }
+    } catch (e) { console.error(e); localStorage.removeItem('tt_last'); st.items = []; busy(false); }
   }
 
   // ---------- 새 문항 소식 ----------
