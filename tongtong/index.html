@@ -5,11 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>통통 · 통합과학 시험지 만들기</title>
-<link rel="stylesheet" href="app.css?v=ba9ed999">
+<link rel="stylesheet" href="app.css?v=234329f2">
 </head>
 <body>
 <div class="top">
   <span class="logo">통통</span><h1>통합과학 시험지 만들기</h1>
+  <nav class="views" id="views" hidden>
+    <button class="on" data-v="make">시험지 만들기</button>
+    <button data-v="result">회차 결과</button>
+    <button data-v="student">학생별 기록</button>
+    <button data-v="area">영역 통계</button>
+    <button data-v="roster">학생 명단</button>
+  </nav>
   <button class="news" id="news" hidden></button>
   <span class="sp"></span>
   <span class="who" id="who"></span>
@@ -31,6 +38,8 @@
       <div class="opt">
         <label><input type="checkbox" id="o-used" checked> 우리 학교에서 이미 쓴 문항은 뒤로</label>
         <label><input type="checkbox" id="o-new" checked> 새로 들어온 문항 먼저</label>
+        <label title="아침 자습·수업처럼 같은 날 여러 번 풀 때 문항이 겹치지 않게 합니다. 내가 연 회차·저장한 세트 기준"><input type="checkbox" id="o-day" checked> 같은 날·같은 주에 쓴 문항 빼기 <span class="muted">(같은 날은 원문항까지)</span></label>
+        <label><input type="checkbox" id="o-2w"> 최근 2주에 쓴 문항도 빼기</label>
         <label class="fixed"><input type="checkbox" checked disabled> 정답 ①~⑤ 고르게 · 같은 과목·정답 연달아 안 나오게</label>
         <label><input type="checkbox" id="o-notag"> 문제지에 상·중·하 표시 빼기</label>
       </div>
@@ -66,11 +75,14 @@
       <button class="btn" id="sets">📂 저장한 세트</button>
       <button class="btn" id="reorder" disabled>🔀 순서만 다시</button>
       <span class="sp"></span>
+      <button class="btn big" id="open-round" disabled title="학생이 폰·패드로 답을 낼 수 있게 이 시험지를 회차로 엽니다">📤 회차로 열기</button>
       <button class="btn pri big" id="print-q" disabled>🖨 문제지 인쇄</button>
       <button class="btn big" id="print-e" disabled>🖨 정답·해설 인쇄</button>
     </div>
   </div>
 </div>
+
+<div class="rwrap" id="rv" hidden></div>
 
 <iframe id="fm" class="measure" title="재기용" aria-hidden="true" tabindex="-1"></iframe>
 
@@ -90,11 +102,13 @@
 </div>
 
 <div class="toast" id="toast" hidden></div>
+<div class="tip" id="tip" hidden></div>
 <div class="busy" id="busy" hidden><div><span class="spin"></span><span id="busy-text">불러오는 중…</span></div></div>
 
 <script src="config.js?v=c3c59a70"></script>
 <script src="tt.js?v=d00f91ee"></script>
 <script src="pick.js?v=0cbb3c91"></script>
-<script src="app.js?v=4868310c"></script>
+<script src="app.js?v=187d2448"></script>
+<script src="res.js?v=afe93e82"></script>
 </body>
 </html>

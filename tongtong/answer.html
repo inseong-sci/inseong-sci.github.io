@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#1f4e9c">
+<title>통통 답안</title>
+<link rel="stylesheet" href="answer.css?v=956848b3">
+</head>
+<body>
+<header class="top">
+  <span class="logo">통통</span><b>답안</b>
+  <span class="sp"></span>
+  <span class="who" id="who"></span>
+  <button class="link" id="out" hidden>나가기</button>
+</header>
+
+<main id="main">
+  <!-- 처음 등록 -->
+  <section id="v-reg" class="view" hidden>
+    <h2>처음 한 번만 등록해요</h2>
+    <p class="muted">선생님이 누구의 답인지 알 수 있게 반·번호·이름을 적어 주세요.</p>
+    <form id="f-reg" autocomplete="off">
+      <div class="two"><label>반<select id="r-ban" required></select></label><label>번호<input id="r-no" type="number" inputmode="numeric" min="1" max="99" required></label></div>
+      <label>이름<input id="r-name" maxlength="20" required></label>
+      <label>비밀번호 4자리 <span class="muted">(숫자)</span><input id="r-pin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" required></label>
+      <label>비밀번호 한 번 더<input id="r-pin2" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" required></label>
+      <p class="hint">다른 폰·패드에서 내 기록을 볼 때 씁니다. 잊으면 선생님이 다시 정해 줍니다.</p>
+      <div class="msg" id="reg-msg"></div>
+      <button class="btn pri wide" type="submit">등록하기</button>
+    </form>
+    <button class="link c" id="to-login">이미 등록했어요 (다른 기기에서 들어가기)</button>
+  </section>
+
+  <!-- 다른 기기에서 들어가기 -->
+  <section id="v-login" class="view" hidden>
+    <h2>들어가기</h2>
+    <p class="muted">등록할 때 쓴 반·번호·비밀번호를 넣어 주세요.</p>
+    <form id="f-login" autocomplete="off">
+      <div class="two"><label>반<select id="l-ban" required></select></label><label>번호<input id="l-no" type="number" inputmode="numeric" min="1" max="99" required></label></div>
+      <label>비밀번호 4자리<input id="l-pin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4" required></label>
+      <div class="msg" id="login-msg"></div>
+      <button class="btn pri wide" type="submit">들어가기</button>
+    </form>
+    <button class="link c" id="to-reg">처음이에요 (등록하기)</button>
+  </section>
+
+  <!-- 열린 회차 -->
+  <section id="v-home" class="view" hidden>
+    <div class="row"><h2>지금 열린 회차</h2><span class="sp"></span><button class="btn sm" id="reload">↻ 새로 고침</button></div>
+    <div id="opens"></div>
+    <button class="btn wide" id="to-rec">📈 내 기록 보기</button>
+  </section>
+
+  <!-- 답 누르기 -->
+  <section id="v-ans" class="view" hidden>
+    <div class="open" id="ans-head"></div>
+    <div id="omr"></div>
+  </section>
+
+  <!-- 제출 결과 -->
+  <section id="v-res" class="view" hidden>
+    <div class="open" id="res-head"></div>
+    <div class="big"><b id="res-score"></b><span id="res-total"></span></div>
+    <p class="c" id="res-n"></p>
+    <h3 id="res-wh"></h3>
+    <div class="chips" id="res-wrong"></div>
+    <div id="res-key"></div>
+    <p class="hint" id="res-note"></p>
+    <button class="btn wide" id="res-home">처음으로</button>
+  </section>
+
+  <!-- 내 기록 -->
+  <section id="v-rec" class="view" hidden>
+    <div class="row"><h2>내 기록</h2><span class="sp"></span><button class="btn sm" id="rec-home">← 처음으로</button></div>
+    <h3>회차별 내 점수</h3>
+    <div id="rec-chart"></div>
+    <h3>회차별 기록 <span class="muted">누르면 자세히</span></h3>
+    <table class="t"><thead><tr><th>회차</th><th>날짜</th><th>용도</th><th class="n">점수</th><th class="n">맞은 수</th></tr></thead><tbody id="rec-rows"></tbody></table>
+  </section>
+</main>
+
+<div class="bar" id="ans-bar" hidden><span id="ans-count"></span><button class="btn pri" id="ans-send">제출</button></div>
+
+<div class="modal" id="dlg" hidden><div class="dlg"><div id="dlg-body"></div><div class="dlg-foot" id="dlg-foot"></div></div></div>
+<div class="busy" id="busy" hidden><div><span class="spin"></span><span id="busy-text">보내는 중…</span></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="config.js?v=c3c59a70"></script>
+<script src="answer.js?v=53a81cca"></script>
+</body>
+</html>

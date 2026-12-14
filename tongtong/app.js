@@ -19,18 +19,33 @@
 
   // ---------- 서버 ----------
   let localData = null;
+  async function post(url, payload) {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(payload) });
+    if (!r.ok) throw new Error('데이터 창구 응답 ' + r.status);
+    return r.json();
+  }
   async function api(payload) {
     if (CFG.local) {                                   // 이 PC에서 시험할 때만(공개 화면에는 없음)
       localData = localData || await (await fetch(CFG.local)).json();
-      if (payload.a === 'version') return { ok: true, version: localData.version, usage: localData.usage || {}, updates: localData.updates || [], sets: localData.sets || [] };
       if (payload.a === 'bank') return { ok: true, items: localData.items, figs: localData.figs };
+      if (payload.a === 'version') {
+        const o = { ok: true, version: localData.version, usage: localData.usage || {}, updates: localData.updates || [], sets: localData.sets || [] };
+        if (CFG.localApi) {                            // 시험 서버(tools/답안_시험서버.mjs)가 있으면 세트 기록은 거기서
+          try { const v = await post(CFG.localApi, payload); if (v.ok) { o.usage = v.usage; o.sets = v.sets; } } catch (e) { /* 없으면 묶음 것 */ }
+        }
+        return o;
+      }
+      if (CFG.localApi) return post(CFG.localApi, payload);
       if (payload.a === 'saveSet') { (localData.sets = localData.sets || []).unshift({ date: new Date().toISOString().slice(0, 10), name: payload.name, who: payload.who, n: payload.ids.length, ids: payload.ids }); return { ok: true }; }
       return { ok: false, error: 'local' };
     }
     if (!CFG.api) throw new Error('데이터 창구 주소가 없습니다');
-    const r = await fetch(CFG.api, { method: 'POST', body: JSON.stringify(payload) });
-    if (!r.ok) throw new Error('데이터 창구 응답 ' + r.status);
-    return r.json();
+    // 학생들이 한꺼번에 낼 때 데이터 창구가 바쁘면('busy') 잠깐 기다렸다 다시 보낸다
+    for (let t = 0; ; t++) {
+      const o = await post(CFG.api, payload);
+      if (o.error !== 'busy' || t >= 3) return o;
+      await new Promise(res => setTimeout(res, 1500 * (t + 1)));
+    }
   }
 
   const idb = {
@@ -68,6 +83,8 @@
   const kindsHtml = q => (q.kinds || []).map(k => `<span class="chip ${k === '수능' ? 'su' : k === '10월' ? 'oc' : 'gy'}">${k}</span>`).join('');
   const lvTag = l => `<span class="lv ${LVCLS[l]}">${l}</span>`;
   const md = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}월 ${+m[3]}일` : d; };
+  const iso = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  const monday = d => { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return iso(t); };
 
   // ---------- 들어가기 ----------
   function showLogin(msg) {
@@ -122,6 +139,7 @@
     st.pool.forEach(q => { q.isNew = st.newIds.has(q.id); });
     $('#who').textContent = `인성고 통합과학${st.who ? ' · ' + st.who + ' 선생님' : ''} · 문항은행 ${st.pool.length}문항`;
     $('#logout').hidden = !!CFG.local;
+    $('#views').hidden = false;
     renderNews(); renderAreas(); renderLevels();
     await Promise.all(['#fm', '#fq', '#fe'].map(s => frameDoc($(s))));
     busy(false);
@@ -197,11 +215,48 @@
 
   const opts = () => ({ avoidUsed: $('#o-used').checked, preferNew: $('#o-new').checked, usage: st.usage, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
 
+  // 같은 날·같은 주(·최근 2주)에 쓴 문항 빼기(2026-12-14, 아침 자습·수업 겹침 막기).
+  // 기준은 내가 연 회차·저장한 세트(이름을 안 썼으면 학교 전체 세트). 같은 날은 원문항(조각 원 출처)까지 뺀다.
+  // 빼고 나서 어느 영역이 모자라면 느슨한 조건부터 하나씩 푼다(2주 → 같은 주 → 같은 날 → 없음).
+  function overlapPool(need) {
+    const today = iso(new Date()), mon = monday(today), d14 = new Date(); d14.setDate(d14.getDate() - 13);
+    const from14 = iso(d14);
+    const mine = st.sets.filter(s => (st.who ? s.who === st.who : true) && Array.isArray(s.ids));
+    const rules = { day: s => s.date === today, week: s => s.date >= mon && s.date <= today, '2w': s => s.date >= from14 && s.date <= today };
+    const label = { day: '같은 날', week: '같은 주', '2w': '최근 2주' };
+    const useDay = $('#o-day').checked, use2w = $('#o-2w').checked;
+    const tiers = [];
+    if (useDay && use2w) tiers.push(['day', 'week', '2w']);
+    if (useDay) tiers.push(['day', 'week'], ['day']);
+    else if (use2w) tiers.push(['2w']);
+    tiers.push([]);
+    const have = pool => AREAS.map(a => pool.filter(q => q.area === a).length);
+    for (let k = 0; k < tiers.length; k++) {
+      const t = tiers[k], ids = new Set(), org = new Set();
+      mine.forEach(s => {
+        if (!t.some(r => rules[r](s))) return;
+        s.ids.forEach(id => { ids.add(id); if (rules.day(s) && st.byId[id]) (st.byId[id].origins || []).forEach(o => org.add(o)); });
+      });
+      const pool = st.pool.filter(q => !ids.has(q.id) && !(q.origins || []).some(o => org.has(o)));
+      const h = have(pool);
+      if (k === tiers.length - 1 || need.every((n, i) => h[i] >= n)) {
+        const cut = st.pool.length - pool.length;
+        const freed = tiers[0].filter(r => !t.includes(r)).map(r => label[r]);
+        let note = '';
+        if (cut) note = `${t.map(r => label[r]).join('·')}에 쓴 문항 ${cut}개를 빼고 뽑았습니다.`;
+        if (freed.length) note += ` 문항이 모자라 '${freed.join('·')}' 조건은 풀었습니다.`;
+        return { pool, note: note.trim() };
+      }
+    }
+    return { pool: st.pool, note: '' };
+  }
+
   $('#draw').onclick = async () => {
     const f = FORMATS[st.n];
-    const r = PICK.choose(st.pool, st.area, f.level, opts());
+    const op = overlapPool(st.area);
+    const r = PICK.choose(op.pool, st.area, f.level, opts());
     st.items = r.items;
-    const notes = [];
+    const notes = op.note ? [op.note] : [];
     r.short.forEach(s => notes.push(`${s.area}: 은행에 ${s.have}개뿐이라 ${s.have}개만 넣었습니다.`));
     const lv = { '하': 0, '중': 0, '상': 0 }; st.items.forEach(q => { lv[q.level]++; });
     const off = ['하', '중', '상'].filter(l => lv[l] !== f.level[l]);
@@ -223,7 +278,14 @@
     });
   }
 
-  async function typeset(reorder) {
+  // 시험지 짜기는 한 번에 하나씩(재기용 문서를 같이 쓰므로 겹치면 안 됨)
+  let typesetChain = Promise.resolve();
+  function typeset(reorder) {
+    typesetChain = typesetChain.then(() => typesetOnce(reorder), () => typesetOnce(reorder));
+    return typesetChain;
+  }
+
+  async function typesetOnce(reorder) {
     if (!st.items.length) return;
     busy('시험지를 짜는 중…');
     await nextFrame();
@@ -259,7 +321,7 @@
       await fill($('#fe'), TT.sheets(pe, eb, he));
       localStorage.setItem('tt_last', JSON.stringify({ n: st.items.length, ids: st.items.map(q => q.id), area: st.area, year, notag: !tag }));
       renderList(); renderMini(); renderNav();
-      ['#save', '#reorder', '#print-q', '#print-e'].forEach(s => { $(s).disabled = false; });
+      ['#save', '#reorder', '#print-q', '#print-e', '#open-round'].forEach(s => { $(s).disabled = false; });
     } catch (e) {
       console.error(e); toast('시험지를 짜다가 문제가 생겼습니다: ' + e.message, 6000);
     }
@@ -362,7 +424,7 @@
   document.addEventListener('click', async e => {
     const b = e.target.closest('button[data-re]'); if (!b) return;
     const i = +b.dataset.re;
-    const q = PICK.replaceOne(st.pool, st.items, i, FORMATS[st.items.length] ? FORMATS[st.items.length].level : FORMATS[25].level, opts());
+    const q = PICK.replaceOne(overlapPool(AREAS.map(a => (a === st.items[i].area ? 1 : 0))).pool, st.items, i, FORMATS[st.items.length] ? FORMATS[st.items.length].level : FORMATS[25].level, opts());
     if (!q) return toast('같은 영역에 바꿀 문항이 더 없습니다.');
     const old = st.items[i];
     st.items[i] = q;
@@ -426,6 +488,62 @@
   }
   $('#print-q').onclick = () => doPrint('q');
   $('#print-e').onclick = () => doPrint('e');
+
+  // ---------- 회차로 열기(학생 답안 앱, 2026-12-14) ----------
+  const BANS = Array.from({ length: 12 }, (_, i) => i + 1);
+  $('#open-round').onclick = () => {
+    const n = st.items.length, rc = localStorage.getItem('tt_rc') || '';
+    const last = (localStorage.getItem('tt_bans') || '').split(',').map(Number).filter(Boolean);
+    const kind0 = new Date().getHours() < 9 ? '아침 자습' : '수업';
+    const holds = st.items.filter(q => q.hold).length;
+    dialog(`<h2>📤 회차로 열기</h2><p class="muted">이 시험지(${n}문항)를 회차로 열면 고른 반 학생의 <b>답안 앱</b>에 바로 뜹니다. 학생은 종이 시험지에 풀고 폰·패드로 답을 냅니다. ` +
+      `제출하면 점수와 틀린 번호가 바로 보이고, <b>정답은 선생님이 회차를 닫은 뒤</b> 보입니다. 세트 기록에도 함께 남습니다(따로 💾 세트 저장을 하지 않아도 됨).</p>` +
+      `<div class="ofield"><b>용도</b>${['수업', '아침 자습'].map(k => `<label class="rb"><input type="radio" name="rkind" value="${k}"${k === kind0 ? ' checked' : ''}> ${k}</label>`).join('')}<span class="muted">이름표일 뿐, 문항 고르는 방법은 같습니다</span></div>` +
+      `<div class="ofield"><b>대상 반</b><div class="bans">${BANS.map(b => `<label class="rb"><input type="checkbox" name="rban" value="${b}"${last.includes(b) ? ' checked' : ''}> ${b}반</label>`).join('')}</div></div>` +
+      `<label>회차 이름 <span class="muted">(비우면 '7회차 수업'처럼 붙음)</span><input id="rname" maxlength="40"></label>` +
+      (rc ? '' : `<label>결과 코드 <span class="muted">(학생 이름·점수를 보는 코드. 처음 한 번만, 시트 '설정' 탭에 있음)</span><input id="rrc" autocomplete="off"></label>`) +
+      (holds ? `<p class="msg">보류 문항이 ${holds}개 들어 있습니다. 그대로 열어도 되지만 ↻로 바꾸는 것이 좋습니다.</p>` : '') +
+      `<div class="row"><span class="sp"></span><button class="btn pri" id="ropen">회차 열기</button></div>`);
+    $('#ropen').onclick = async () => {
+      const bans = [...document.querySelectorAll('input[name=rban]:checked')].map(x => +x.value);
+      const kind = (document.querySelector('input[name=rkind]:checked') || {}).value || '수업';
+      if (!bans.length) return toast('대상 반을 하나 이상 골라 주세요.');
+      const code2 = rc || ($('#rrc') ? $('#rrc').value.trim() : '');
+      if (!code2) return toast('결과 코드를 넣어 주세요.');
+      busy('회차를 여는 중…');
+      try {
+        const ids = st.items.map(q => q.id);
+        const r = await api({ a: 'openRound', code: st.code, rc: code2, who: st.who, kind, bans, name: $('#rname').value.trim(), ids,
+          ans: st.items.map(q => q.ans), points: st.points, areas: st.items.map(q => q.area), levels: st.items.map(q => q.level),
+          titles: st.items.map(q => plain(q.title)), year: $('#year').value.trim() });
+        if (!r.ok) {
+          if (r.error === 'rc') { localStorage.removeItem('tt_rc'); throw new Error('결과 코드가 맞지 않습니다'); }
+          throw new Error(r.error || '');
+        }
+        localStorage.setItem('tt_rc', code2); localStorage.setItem('tt_bans', bans.join(','));
+        localStorage.setItem('tt_ban', bans[0]);
+        st.items.forEach(q => { st.usage[q.id] = (st.usage[q.id] || 0) + 1; });
+        st.sets.unshift({ date: iso(new Date()), name: r.name, who: st.who, n: ids.length, ids });
+        if (window.RES) window.RES.reset();
+        renderList();
+        dialog(`<h2>${r.no}회차를 열었습니다</h2><p>${bans.join(', ')}반 학생의 답안 앱에 <b>${esc(r.name)}</b>이(가) 떴습니다.</p>` +
+          `<p class="muted">학생들이 다 내면 <b>회차 결과</b>에서 '회차 닫기'를 눌러 주세요. 닫아야 학생에게 정답이 보입니다. 학생 앱 주소와 QR은 <b>학생 명단</b>에 있습니다.</p>` +
+          `<div class="row"><span class="sp"></span><button class="btn pri" id="go-res">회차 결과 보기</button></div>`);
+        $('#go-res').onclick = () => { $('#dlg').hidden = true; showView('result'); };
+      } catch (e) { toast('회차를 열지 못했습니다: ' + e.message, 6000); }
+      busy(false);
+    };
+  };
+
+  // ---------- 위쪽 메뉴: 시험지 만들기 ↔ 학생 답안 결과 ----------
+  function showView(v) {
+    document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
+    $('#wrap').hidden = v !== 'make'; $('#rv').hidden = v === 'make';
+    if (v === 'make') requestAnimationFrame(() => { fitZoom($('#fq')); fitZoom($('#fe')); });
+    else window.RES.show(v);
+  }
+  $('#views').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) showView(b.dataset.v); });
+  window.TTAPP = { api, st, toast, busy, dialog, showView };
 
   // ---------- 시작 ----------
   if (CFG.local) { st.code = 'local'; load(); }

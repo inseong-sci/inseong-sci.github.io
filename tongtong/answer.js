@@ -1,0 +1,263 @@
+/* 통통 답안 — 학생 화면 동작(2026-12-14).
+   학생은 종이 시험지에서 풀고, 여기서 번호마다 답을 눌러 낸다. 채점은 데이터 창구에서 한다.
+   정답은 선생님이 회차를 닫은 뒤에만 받는다. 이 기기에는 반·번호·이름·비밀번호를 기억해 둔다('나가기'를 누르면 지움). */
+(function () {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const CFG = window.CONFIG || {};
+  const API = CFG.localApi || CFG.api;
+  const NUM = '①②③④⑤';
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const md = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}월 ${+m[3]}일` : (d || ''); };
+  const mdS = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}/${+m[3]}` : (d || ''); };
+  const kindTag = k => `<span class="tag${k === '수업' ? '' : ' m'}">${esc(k)}</span>`;
+  const fmt = x => String(+(+x).toFixed(1));
+  const ERR = {
+    pin: '비밀번호가 맞지 않아요.', nostudent: '등록되지 않은 반·번호예요. 처음이면 등록해 주세요.',
+    locked: '비밀번호를 여러 번 틀려서 10분 동안 막혔어요. 잊었으면 선생님께 말씀드리세요.',
+    exists: '이 반·번호는 이미 등록되어 있어요. 다른 기기에서 등록했다면 아래 "이미 등록했어요"로 들어오세요. 내가 등록한 게 아니면 선생님께 말씀드리세요.',
+    input: '입력한 내용을 다시 확인해 주세요.', closed: '선생님이 이 회차를 닫았어요. 이제 낼 수 없어요.',
+    round: '우리 반 회차가 아니에요.', busy: '지금 내는 친구가 많아요. 잠시 뒤에 다시 눌러 주세요.',
+  };
+  let me = null;
+  try { me = JSON.parse(localStorage.getItem('tta_me') || 'null'); } catch (e) { me = null; }
+
+  // ---------- 서버(몰리면 잠깐 기다렸다 다시) ----------
+  async function api(payload, quietBusy) {
+    if (!API) throw new Error('데이터 창구 주소가 없어요');
+    for (let t = 0; t < 5; t++) {
+      try {
+        const r = await fetch(API, { method: 'POST', body: JSON.stringify(payload) });
+        if (!r.ok) throw new Error('응답 ' + r.status);
+        const o = await r.json();
+        if (o.error !== 'busy') return o;
+      } catch (e) {
+        if (t === 4) throw e;
+      }
+      if (!quietBusy) busy('보내는 중… (친구들이 한꺼번에 내고 있어 잠깐 기다려요)');
+      await new Promise(res => setTimeout(res, 1200 + Math.random() * 2500 * (t + 1)));
+    }
+    return { ok: false, error: 'busy' };
+  }
+  const who = () => ({ ban: me.ban, no: me.no, pin: me.pin });
+
+  // ---------- 작은 도움 ----------
+  function busy(text) { if (text === false) { $('#busy').hidden = true; return; } $('#busy-text').textContent = text; $('#busy').hidden = false; }
+  let toastT = 0;
+  function toast(text, ms) { const t = $('#toast'); t.textContent = text; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, ms || 3000); }
+  function ask(html, yes, no) {
+    return new Promise(res => {
+      $('#dlg-body').innerHTML = html;
+      $('#dlg-foot').innerHTML = (no ? `<button class="btn" data-v="0">${esc(no)}</button>` : '') + `<button class="btn pri" data-v="1">${esc(yes)}</button>`;
+      $('#dlg').hidden = false;
+      $('#dlg-foot').onclick = e => { const b = e.target.closest('button[data-v]'); if (!b) return; $('#dlg').hidden = true; res(b.dataset.v === '1'); };
+    });
+  }
+  function show(id) {
+    document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== id; });
+    $('#ans-bar').hidden = id !== 'v-ans';
+    $('#who').textContent = me && me.name ? `${me.ban}반 ${me.no}번 ${me.name}` : '등록 전';
+    $('#out').hidden = !me;
+    window.scrollTo(0, 0);
+  }
+  function banOptions(sel) { sel.innerHTML = '<option value="">반</option>' + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}반</option>`).join(''); }
+  banOptions($('#r-ban')); banOptions($('#l-ban'));
+
+  // ---------- 등록·들어가기 ----------
+  $('#to-login').onclick = () => { $('#login-msg').textContent = ''; show('v-login'); };
+  $('#to-reg').onclick = () => { $('#reg-msg').textContent = ''; show('v-reg'); };
+  $('#f-reg').addEventListener('submit', async e => {
+    e.preventDefault();
+    const ban = +$('#r-ban').value, no = +$('#r-no').value, name = $('#r-name').value.trim(), pin = $('#r-pin').value.trim();
+    const m = $('#reg-msg');
+    if (!ban || !no || !name) return (m.textContent = '반·번호·이름을 모두 적어 주세요.');
+    if (!/^\d{4}$/.test(pin)) return (m.textContent = '비밀번호는 숫자 4자리예요.');
+    if (pin !== $('#r-pin2').value.trim()) return (m.textContent = '비밀번호 두 개가 서로 달라요.');
+    const okGo = await ask(`<h3>이대로 등록할까요?</h3><p style="font-size:18px"><b>${ban}반 ${no}번 ${esc(name)}</b></p><p class="muted">반·번호가 틀리면 다른 친구 자리로 등록돼요.</p>`, '등록', '다시 보기');
+    if (!okGo) return;
+    busy('등록하는 중…');
+    try {
+      const r = await api({ a: 'sReg', ban, no, name, pin });
+      if (!r.ok) { m.textContent = ERR[r.error] || ('등록하지 못했어요: ' + r.error); return; }
+      me = { ban, no, pin, name: r.name };
+      localStorage.setItem('tta_me', JSON.stringify(me));
+      await home();
+    } catch (x) { m.textContent = '인터넷 연결을 확인하고 다시 눌러 주세요.'; }
+    finally { busy(false); }
+  });
+  $('#f-login').addEventListener('submit', async e => {
+    e.preventDefault();
+    const ban = +$('#l-ban').value, no = +$('#l-no').value, pin = $('#l-pin').value.trim();
+    const m = $('#login-msg');
+    if (!ban || !no || !/^\d{4}$/.test(pin)) return (m.textContent = '반·번호·비밀번호 4자리를 넣어 주세요.');
+    busy('확인하는 중…');
+    try {
+      const r = await api({ a: 'sHome', ban, no, pin });
+      if (!r.ok) { m.textContent = ERR[r.error] || ('들어가지 못했어요: ' + r.error); return; }
+      me = { ban, no, pin, name: r.name };
+      localStorage.setItem('tta_me', JSON.stringify(me));
+      renderHome(r);
+    } catch (x) { m.textContent = '인터넷 연결을 확인하고 다시 눌러 주세요.'; }
+    finally { busy(false); }
+  });
+  $('#out').onclick = async () => {
+    if (!await ask('<h3>이 기기에서 나갈까요?</h3><p class="muted">이 기기에 기억한 반·번호·비밀번호를 지워요. 내 기록은 지워지지 않아요. 다시 들어올 때는 "이미 등록했어요"로 들어오면 돼요.</p>', '나가기', '그대로 두기')) return;
+    localStorage.removeItem('tta_me'); me = null; show('v-login');
+  };
+
+  // ---------- 열린 회차 ----------
+  let opens = [];
+  async function home() {
+    busy('열린 회차를 찾는 중…');
+    try {
+      const r = await api({ a: 'sHome', ...who() });
+      if (!r.ok) {
+        if (r.error === 'pin' || r.error === 'nostudent') { localStorage.removeItem('tta_me'); me = null; show('v-login'); $('#login-msg').textContent = ERR[r.error]; return; }
+        toast(ERR[r.error] || ('불러오지 못했어요: ' + r.error), 5000); return;
+      }
+      if (r.name && r.name !== me.name) { me.name = r.name; localStorage.setItem('tta_me', JSON.stringify(me)); }
+      renderHome(r);
+    } catch (x) { toast('인터넷 연결을 확인하고 ↻ 새로 고침을 눌러 주세요.', 5000); show('v-home'); }
+    finally { busy(false); }
+  }
+  function renderHome(r) {
+    opens = r.open || [];
+    $('#opens').innerHTML = opens.length ? opens.map((o, i) => {
+      const d = o.done;
+      return `<div class="rc">${kindTag(o.kind)} <b>${o.no}회차</b> · ${md(o.date)} · ${o.n}문항` +
+        (d ? `<div style="margin-top:6px">✓ 냈어요 · <b>${fmt(d.score)}</b> / ${fmt(d.total)}점 · ${d.correct}문항 맞음</div><button class="btn" data-see="${i}">결과 보기</button>`
+          : `<button class="btn pri" data-go="${i}">답 내기</button>`) + '</div>';
+    }).join('') : '<div class="empty">지금 열린 회차가 없어요.<br>선생님이 회차를 열면 여기에 떠요.</div>';
+    show('v-home');
+  }
+  $('#reload').onclick = home;
+  $('#opens').addEventListener('click', e => {
+    const g = e.target.closest('[data-go]'), s = e.target.closest('[data-see]');
+    if (g) openAnswer(opens[+g.dataset.go]);
+    if (s) { const o = opens[+s.dataset.see]; showResult(o, o.done, false); }
+  });
+
+  // ---------- 답 누르기 ----------
+  let cur = null, picks = [];
+  const draftKey = o => `tta_d_${me.ban}_${me.no}_${o.no}`;
+  function openAnswer(o) {
+    cur = o;
+    try { picks = JSON.parse(localStorage.getItem(draftKey(o)) || 'null'); } catch (e) { picks = null; }
+    if (!Array.isArray(picks) || picks.length !== o.n) picks = Array(o.n).fill(0);
+    $('#ans-head').innerHTML = `<div>${kindTag(o.kind)} <b>${o.no}회차</b> · ${md(o.date)}</div><div class="muted">${o.n}문항 · 종이 시험지에서 푼 답을 눌러 주세요. 다시 누르면 지워져요.</div>`;
+    $('#omr').innerHTML = picks.map((p, i) => `<div class="orow" data-q="${i}"><b>${i + 1}</b>` +
+      [1, 2, 3, 4, 5].map(c => `<button class="ob" data-c="${c}" aria-label="${i + 1}번 ${c}번 답">${NUM[c - 1]}</button>`).join('') + '</div>').join('');
+    paint();
+    show('v-ans');
+  }
+  function paint() {
+    document.querySelectorAll('#omr .orow').forEach((row, i) => {
+      row.classList.toggle('empty', !picks[i]);
+      row.querySelectorAll('.ob').forEach(b => b.classList.toggle('on', +b.dataset.c === picks[i]));
+    });
+    const blank = picks.map((p, i) => (p ? 0 : i + 1)).filter(Boolean);
+    $('#ans-count').innerHTML = `<b>${picks.length - blank.length}</b> / ${picks.length} 입력` +
+      (blank.length && blank.length < picks.length ? ` · <span class="miss">${blank.length > 4 ? blank.slice(0, 4).join(', ') + ' 등' : blank.join(', ')}번 비었음</span>` : '');
+  }
+  $('#omr').addEventListener('click', e => {
+    const b = e.target.closest('.ob'); if (!b) return;
+    const i = +b.closest('.orow').dataset.q, c = +b.dataset.c;
+    picks[i] = picks[i] === c ? 0 : c;
+    localStorage.setItem(draftKey(cur), JSON.stringify(picks));
+    paint();
+  });
+  $('#ans-send').onclick = async () => {
+    const blank = picks.map((p, i) => (p ? 0 : i + 1)).filter(Boolean);
+    if (blank.length === picks.length) return toast('아직 하나도 누르지 않았어요.');
+    const q = blank.length
+      ? `<h3>빈 번호가 있어요</h3><p><b>${blank.join(', ')}번</b>이 비었어요. 빈 번호는 틀린 것으로 채점돼요.</p><p class="muted">제출은 한 번만 할 수 있어요.</p>`
+      : `<h3>제출할까요?</h3><p class="muted">제출은 한 번만 할 수 있어요. 낸 뒤에는 고칠 수 없어요.</p>`;
+    if (!await ask(q, '제출', '더 보기')) return;
+    busy('채점하는 중…');
+    try {
+      const r = await api({ a: 'sSubmit', ...who(), round: cur.no, ch: picks.join('') });
+      if (r.ok || r.error === 'done') {
+        localStorage.removeItem(draftKey(cur));
+        if (r.error === 'done') toast('이미 낸 회차예요. 처음 낸 결과를 보여 줄게요.', 4000);
+        showResult(cur, r.result, false);
+      } else toast(ERR[r.error] || ('내지 못했어요: ' + r.error), 6000);
+    } catch (x) { toast('인터넷 연결을 확인하고 다시 제출해 주세요. 누른 답은 이 기기에 남아 있어요.', 6000); }
+    finally { busy(false); }
+  };
+
+  // ---------- 결과 ----------
+  function showResult(o, res, closed) {
+    $('#res-head').className = 'open' + (closed ? ' done' : '');
+    $('#res-head').innerHTML = `<div>${kindTag(o.kind)} <b>${o.no}회차</b> ${closed ? '· 선생님이 닫음 · 정답 공개' : '제출 완료'}</div><div class="muted">${md(o.date)}${res.time ? ' · 낸 시각 ' + esc(res.time.slice(11)) : ''}</div>`;
+    $('#res-score').textContent = fmt(res.score);
+    $('#res-total').textContent = `/ ${fmt(res.total)}점`;
+    $('#res-n').innerHTML = `${res.n}문항 중 <b>${res.correct}문항</b> 맞았어요`;
+    $('#res-wh').textContent = res.wrong.length ? `틀린 번호 ${res.wrong.length}개` : '모두 맞았어요!';
+    $('#res-wrong').innerHTML = res.wrong.map(w => `<span class="chip"><b>${w.i}번</b> 내 답 ${w.mine ? NUM[w.mine - 1] : '안 고름'}${closed && w.ans ? ' → 정답 ' + NUM[w.ans - 1] : ''}</span>`).join('');
+    if (closed && res.key) {
+      const bad = new Set(res.wrong.map(w => w.i));
+      $('#res-key').innerHTML = '<h3>정답표</h3><div class="agrid">' + res.key.split('').map((a, i) =>
+        `<div class="ac${bad.has(i + 1) ? ' x' : ''}"><b>${i + 1}</b><span>${NUM[+a - 1]}</span></div>`).join('') + '</div>';
+      $('#res-note').textContent = '색칠한 칸이 내가 틀린 문항이에요.';
+    } else {
+      $('#res-key').innerHTML = '';
+      $('#res-note').innerHTML = '정답은 선생님이 회차를 닫으면 보여요.<br>(아직 푸는 친구가 있을 수 있어서)';
+    }
+    show('v-res');
+  }
+  $('#res-home').onclick = home;
+
+  // ---------- 내 기록 ----------
+  let rec = [];
+  $('#to-rec').onclick = async () => {
+    busy('기록을 불러오는 중…');
+    try {
+      const r = await api({ a: 'sRecord', ...who() });
+      if (!r.ok) return toast(ERR[r.error] || ('불러오지 못했어요: ' + r.error), 5000);
+      rec = r.rounds || [];
+      renderRecord();
+    } catch (x) { toast('인터넷 연결을 확인하고 다시 눌러 주세요.', 5000); }
+    finally { busy(false); }
+  };
+  $('#rec-home').onclick = home;
+  function renderRecord() {
+    const done = rec.filter(x => x.result);
+    $('#rec-chart').innerHTML = done.length ? lineChart(done) +
+      `<span class="key">${dot(true)}수업</span><span class="key">${dot(false)}아침 자습</span>` : '<div class="empty">아직 낸 회차가 없어요.</div>';
+    $('#rec-rows').innerHTML = rec.slice().reverse().map((x, i) => {
+      const k = rec.length - 1 - i, res = x.result;
+      return `<tr class="click" data-k="${k}"><td>${x.no}</td><td>${mdS(x.date)}</td><td>${kindTag(x.kind)}</td>` +
+        (res ? `<td class="n"><b>${fmt(res.score)}</b></td><td class="n">${res.correct}/${res.n}</td>` : '<td class="n muted">미제출</td><td></td>') + '</tr>';
+    }).join('');
+    show('v-rec');
+  }
+  $('#rec-rows').addEventListener('click', e => {
+    const tr = e.target.closest('tr[data-k]'); if (!tr) return;
+    const x = rec[+tr.dataset.k];
+    if (x.result) return showResult(x, x.result, x.closed);
+    if (x.closed && x.key) return ask(`<h3>${x.no}회차 정답표</h3><p class="muted">내지 않은 회차예요.</p><div class="agrid">` +
+      x.key.split('').map((a, i) => `<div class="ac"><b>${i + 1}</b><span>${NUM[+a - 1]}</span></div>`).join('') + '</div>', '닫기');
+    toast('아직 내지 않은 회차예요.');
+  });
+  const dot = filled => `<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="${filled ? '#257de0' : '#fff'}" stroke="#257de0" stroke-width="2"/></svg>`;
+  function lineChart(rows) {
+    const W = 520, H = 210, L = 30, R = 36, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    const ymax = Math.max(50, ...rows.map(x => x.result.total));
+    const X = i => L + (rows.length > 1 ? iw * i / (rows.length - 1) : iw / 2), Y = v => T + ih * (1 - v / ymax);
+    let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="회차별 내 점수 그래프">`;
+    for (let t = 0; t <= ymax; t += 10) s += `<line x1="${L}" x2="${L + iw}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t ? '#e7e7e7' : '#c2c2c2'}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" class="tk">${t}</text>`;
+    const step = Math.ceil(rows.length / 12);
+    rows.forEach((x, i) => { if (i % step === 0 || i === rows.length - 1) s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" class="tk">${x.no}</text>`; });
+    s += `<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${rows.map((x, i) => X(i) + ',' + Y(x.result.score)).join(' ')}"/>`;
+    rows.forEach((x, i) => {
+      s += `<circle cx="${X(i)}" cy="${Y(x.result.score)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(x.result.score)}" r="4.5" fill="${x.kind === '수업' ? '#257de0' : '#fff'}" stroke="#257de0" stroke-width="2"><title>${x.no}회차 ${fmt(x.result.score)}점</title></circle>`;
+    });
+    const l = rows[rows.length - 1];
+    s += `<text x="${X(rows.length - 1) + 9}" y="${Y(l.result.score) + 4}" class="vl">${fmt(l.result.score)}</text></svg>`;
+    return s;
+  }
+
+  // ---------- 시작 ----------
+  if (me && me.ban && me.no && me.pin) home();
+  else show('v-reg');
+})();
