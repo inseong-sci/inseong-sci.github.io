@@ -60,7 +60,7 @@
     $('#out').hidden = !me;
     window.scrollTo(0, 0);
   }
-  function banOptions(sel) { sel.innerHTML = '<option value="">반</option>' + Array.from({ length: 12 }, (_, i) => `<option value="${i + 1}">${i + 1}반</option>`).join(''); }
+  function banOptions(sel) { sel.innerHTML = '<option value="">반</option>' + Array.from({ length: 9 }, (_, i) => `<option value="${i + 1}">${i + 1}반</option>`).join(''); }
   banOptions($('#r-ban')); banOptions($('#l-ban'));
 
   // ---------- 등록·들어가기 ----------

@@ -490,7 +490,7 @@
   $('#print-e').onclick = () => doPrint('e');
 
   // ---------- 회차로 열기(학생 답안 앱, 2026-12-14) ----------
-  const BANS = Array.from({ length: 12 }, (_, i) => i + 1);
+  const BANS = Array.from({ length: 9 }, (_, i) => i + 1);  // 우리 학교 3학년은 9반까지(2026-12-15 선생님)
   $('#open-round').onclick = () => {
     const n = st.items.length, rc = localStorage.getItem('tt_rc') || '';
     const last = (localStorage.getItem('tt_bans') || '').split(',').map(Number).filter(Boolean);
