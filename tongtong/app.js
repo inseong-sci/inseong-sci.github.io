@@ -3,6 +3,8 @@
    문항 내용은 이 화면 파일(GitHub)에 들어 있지 않다. */
 (function () {
   'use strict';
+  // 시연 화면(demo.html·demo-answer.html, web/demo.js)에서는 기억 칸을 메모리로 바꿔 진짜 화면의 기억과 섞이지 않게 한다
+  const localStorage = window.DEMO ? window.DEMO.store : window.localStorage;
   const $ = s => document.querySelector(s);
   const CFG = window.CONFIG || {};
   const NUM = TT.NUM;
@@ -25,6 +27,7 @@
     return r.json();
   }
   async function api(payload) {
+    if (window.DEMO) return window.DEMO.api(payload);     // 시연 화면: 가상 자료만
     if (CFG.local) {                                   // 이 PC에서 시험할 때만(공개 화면에는 없음)
       localData = localData || await (await fetch(CFG.local)).json();
       if (payload.a === 'bank') return { ok: true, items: localData.items, figs: localData.figs };
@@ -546,7 +549,12 @@
   window.TTAPP = { api, st, toast, busy, dialog, showView };
 
   // ---------- 시작 ----------
-  if (CFG.local) { st.code = 'local'; load(); }
+  if (window.DEMO) {                // 시연 화면: 문항은행 없이 결과 화면만(시험지 만들기는 숨김)
+    st.code = 'demo'; st.who = '시연';
+    $('#who').textContent = '인성고 통합과학 · 시연 화면(가상 학생)';
+    $('#views').hidden = false;
+    document.addEventListener('DOMContentLoaded', () => showView('result'));   // res.js가 이 파일 뒤에 불리므로 다 불린 뒤에
+  } else if (CFG.local) { st.code = 'local'; load(); }
   else if (st.code) load();
   else showLogin();
 

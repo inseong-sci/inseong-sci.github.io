@@ -3,6 +3,8 @@
    app.js가 window.TTAPP(api·st·toast·busy·dialog)을 먼저 만든다. */
 (function () {
   'use strict';
+  // 시연 화면(demo.html·demo-answer.html, web/demo.js)에서는 기억 칸을 메모리로 바꿔 진짜 화면의 기억과 섞이지 않게 한다
+  const localStorage = window.DEMO ? window.DEMO.store : window.localStorage;
   const $ = s => document.querySelector(s);
   const NUM = '①②③④⑤';
   const AREAS = PICK.AREAS, SHORT = PICK.SHORT;
@@ -295,7 +297,7 @@
         x.students.filter(s => !s.gone).map(s => `<tr><td>${s.no}</td><td>${esc(s.name)}</td><td>${mdS(s.date)}</td><td class="n">${cnt(s)}/${x.rounds.length}</td>` +
           `<td class="acts"><button class="link" data-ren="${s.no}">이름 고치기</button><button class="link" data-pin="${s.no}">비밀번호 다시 정하기</button><button class="link warn" data-del="${s.no}">빼기</button></td></tr>`).join('') + '</tbody></table>'
         : '<div class="empty">아직 등록한 학생이 없습니다.</div>') + '</div>';
-    h += `<div class="card pad"><h3>학생 답안 앱 주소</h3><img class="qr" src="answer-qr.svg" alt="학생 답안 앱 주소 QR 그림"><p><a href="${esc(app)}" target="_blank" rel="noopener">${esc(app)}</a></p>` +
+    h += `<div class="card pad"><h3>학생 답안 앱 주소</h3><img class="qr" src="${window.DEMO ? 'demo-qr.svg' : 'answer-qr.svg'}" alt="학생 답안 앱 주소 QR 그림"><p><a href="${esc(app)}" target="_blank" rel="noopener">${esc(app)}</a></p>` +
       `<button class="btn" id="copy-app">주소 복사</button><p class="muted">학생에게 처음 한 번만 알려 주면 됩니다. 그 뒤로는 선생님이 연 회차가 학생 앱에 바로 뜹니다. 화면에 띄워 QR을 찍게 하면 편합니다.</p></div></div>`;
     return h;
   }

@@ -3,6 +3,8 @@
    정답은 선생님이 회차를 닫은 뒤에만 받는다. 이 기기에는 반·번호·이름·비밀번호를 기억해 둔다('나가기'를 누르면 지움). */
 (function () {
   'use strict';
+  // 시연 화면(demo.html·demo-answer.html, web/demo.js)에서는 기억 칸을 메모리로 바꿔 진짜 화면의 기억과 섞이지 않게 한다
+  const localStorage = window.DEMO ? window.DEMO.store : window.localStorage;
   const $ = s => document.querySelector(s);
   const CFG = window.CONFIG || {};
   const API = CFG.localApi || CFG.api;
@@ -30,6 +32,7 @@
 
   // ---------- 서버(몰리면 잠깐 기다렸다 다시) ----------
   async function api(payload, quietBusy) {
+    if (window.DEMO) return window.DEMO.api(payload);     // 시연 화면: 가상 자료만
     if (!API) throw new Error('데이터 창구 주소가 없어요');
     for (let t = 0; t < 5; t++) {
       try {
