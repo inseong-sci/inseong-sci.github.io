@@ -210,7 +210,7 @@
         return `<div class="col ${side}" style="--gs:${gs};--fs:${fs}">` + ix.map(i => blocks[i]).join('') + '</div>';
       };
       return `<div class="${p === 0 ? 'sheet first' : 'sheet'}" data-page="${no}">${hd}${p === 0 ? headHtml : ''}<div class="page">` +
-        `${col('l', L)}${col('r', R)}</div><div class="tab">통<br>합<br>과<br>학</div><div class="ft"><span>${no} / ${N}</span></div></div>`;
+        `${col('l', L)}${col('r', R)}</div><div class="tab">통<br>합<br>과<br>학</div><div class="ft"><span>${no} / ${N}</span></div><span class="kjy">[KJY]</span></div>`;
     }).join('');
   }
 

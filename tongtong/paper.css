@@ -22,6 +22,8 @@ body { margin: 0; }
 .hd .badge { font: 900 12pt var(--sans); color: #fff; background: var(--blue); border-radius: 8px; padding: 1mm 3mm; line-height: 1.2; }
 .ft { position: absolute; bottom: 7mm; left: 0; right: 0; text-align: center; }
 .ft span { display: inline-block; border: 1px solid #111; padding: 0 3mm; font: 700 9pt var(--sans); line-height: 1.5; }
+/* 만든 사람 이니셜(2026-12-15 선생님 요청 "방해되지 않게"): 오른쪽 아래 여백, 쪽 번호 상자와 같은 높이, 단 밖이라 조판에 영향 없음 */
+.kjy { position: absolute; right: 13mm; bottom: 7.4mm; font: 500 6.5pt var(--sans); line-height: 1; color: #9a9a9a; letter-spacing: 0.3pt; }
 .tab { position: absolute; right: 4mm; top: 42mm; width: 7mm; background: #9a9a9a; color: #fff; border-radius: 3px;
        font: 900 11pt var(--sans); text-align: center; padding: 3mm 0; line-height: 1.25; }
 /* 1쪽 머리 */

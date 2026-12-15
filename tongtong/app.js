@@ -277,7 +277,7 @@
     return new Promise(res => {
       if (f.dataset.ready) return res(f.contentDocument);
       f.addEventListener('load', () => { f.dataset.ready = '1'; res(f.contentDocument); }, { once: true });
-      f.src = 'paper.html?v=52e1882b';
+      f.src = 'paper.html?v=8e366a03';
     });
   }
 
