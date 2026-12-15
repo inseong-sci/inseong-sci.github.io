@@ -38,6 +38,12 @@ label input, label select { display: block; width: 100%; margin-top: 4px; font-s
 .rc { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 10px; }
 .rc .btn { margin-top: 10px; width: 100%; }
 .empty { color: var(--sub); text-align: center; padding: 26px 8px; }
+/* 끝난 회차 목록 */
+.er { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-bottom: 1px solid #eef0f4; background: none; padding: 12px 4px; text-align: left; cursor: pointer; font-size: 15px; }
+.er:active { background: var(--bg); }
+.er .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.er .sc { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.er .go { color: var(--blue); font-size: 13px; font-weight: 700; white-space: nowrap; }
 /* 답 누르기 */
 .orow { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid #f0f2f5; }
 .orow > b { width: 30px; text-align: right; margin-right: 6px; font-variant-numeric: tabular-nums; }

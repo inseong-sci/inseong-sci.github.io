@@ -12,6 +12,12 @@
   const mdS = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}/${+m[3]}` : (d || ''); };
   const kindTag = k => `<span class="tag${k === '수업' ? '' : ' m'}">${esc(k)}</span>`;
   const fmt = x => String(+(+x).toFixed(1));
+  // 회차 이름: 선생님이 회차를 열 때 넣은 이름(비우면 '7회차 수업'). 옛 데이터 창구처럼 이름이 없으면 번호로.
+  const rn = r => r.name || `${r.no}회차`;
+  // 그래프 가로축 글자: 기본 이름이면 용도를 떼고(그래프가 이미 용도별), 길면 줄인다
+  const axisLab = r => { const s = rn(r); return s === `${r.no}회차 ${r.kind}` ? `${r.no}회차` : s; };
+  const textW = s => [...s].reduce((w, c) => w + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff]/.test(c) ? 11 : 6.5), 0);
+  const clip = (s, maxW) => { if (textW(s) <= maxW) return s; let o = ''; for (const c of s) { if (textW(o + c + '…') > maxW) break; o += c; } return o + '…'; };
   const ERR = {
     pin: '비밀번호가 맞지 않아요.', nostudent: '등록되지 않은 반·번호예요. 처음이면 등록해 주세요.',
     locked: '비밀번호를 여러 번 틀려서 10분 동안 막혔어요. 잊었으면 선생님께 말씀드리세요.',
@@ -92,11 +98,12 @@
     if (!ban || !no || !/^\d{4}$/.test(pin)) return (m.textContent = '반·번호·비밀번호 4자리를 넣어 주세요.');
     busy('확인하는 중…');
     try {
-      const r = await api({ a: 'sHome', ban, no, pin });
+      const r = await api({ a: 'sRecord', ban, no, pin });
       if (!r.ok) { m.textContent = ERR[r.error] || ('들어가지 못했어요: ' + r.error); return; }
       me = { ban, no, pin, name: r.name };
       localStorage.setItem('tta_me', JSON.stringify(me));
-      renderHome(r);
+      rec = r.rounds || []; endedAll = false;
+      renderHome();
     } catch (x) { m.textContent = '인터넷 연결을 확인하고 다시 눌러 주세요.'; }
     finally { busy(false); }
   });
@@ -105,36 +112,54 @@
     localStorage.removeItem('tta_me'); me = null; show('v-login');
   };
 
-  // ---------- 열린 회차 ----------
-  let opens = [];
+  // ---------- 처음 화면: 열린 회차 + 끝난 회차 ----------
+  // 2026-12-15 선생님 요청: 끝난 회차도 처음 화면에 보여 정답을 바로 확인하게 한다.
+  // 회차 목록은 sRecord 하나로 받는다(열림 = 답 내기, 닫힘 = 점수·정답 보기). 내 기록 그래프도 같은 자료를 쓴다.
+  const END_N = 8;
+  let rec = [], opens = [], ended = [], endedAll = false;
   async function home() {
-    busy('열린 회차를 찾는 중…');
+    busy('회차를 불러오는 중…');
     try {
-      const r = await api({ a: 'sHome', ...who() });
+      const r = await api({ a: 'sRecord', ...who() });
       if (!r.ok) {
         if (r.error === 'pin' || r.error === 'nostudent') { localStorage.removeItem('tta_me'); me = null; show('v-login'); $('#login-msg').textContent = ERR[r.error]; return; }
         toast(ERR[r.error] || ('불러오지 못했어요: ' + r.error), 5000); return;
       }
       if (r.name && r.name !== me.name) { me.name = r.name; localStorage.setItem('tta_me', JSON.stringify(me)); }
-      renderHome(r);
+      rec = r.rounds || [];
+      renderHome();
     } catch (x) { toast('인터넷 연결을 확인하고 ↻ 새로 고침을 눌러 주세요.', 5000); show('v-home'); }
     finally { busy(false); }
   }
-  function renderHome(r) {
-    opens = r.open || [];
+  function renderHome() {
+    opens = rec.filter(x => !x.closed);
+    ended = rec.filter(x => x.closed).reverse();
     $('#opens').innerHTML = opens.length ? opens.map((o, i) => {
-      const d = o.done;
-      return `<div class="rc">${kindTag(o.kind)} <b>${o.no}회차</b> · ${md(o.date)} · ${o.n}문항` +
+      const d = o.result;
+      return `<div class="rc">${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)} · ${o.n}문항` +
         (d ? `<div style="margin-top:6px">✓ 냈어요 · <b>${fmt(d.score)}</b> / ${fmt(d.total)}점 · ${d.correct}문항 맞음</div><button class="btn" data-see="${i}">결과 보기</button>`
           : `<button class="btn pri" data-go="${i}">답 내기</button>`) + '</div>';
-    }).join('') : '<div class="empty">지금 열린 회차가 없어요.<br>선생님이 회차를 열면 여기에 떠요.</div>';
+    }).join('') : '<div class="empty sm">지금 열린 회차가 없어요. 선생님이 회차를 열면 여기에 떠요.</div>';
+    const shown = endedAll ? ended : ended.slice(0, END_N);
+    $('#ended').innerHTML = ended.length ? shown.map((x, i) => `<button class="er" data-end="${i}">${kindTag(x.kind)}<span class="nm"><b>${esc(rn(x))}</b> <span class="muted">${mdS(x.date)}</span></span>` +
+      (x.result ? `<span class="sc"><b>${fmt(x.result.score)}</b><span class="muted"> / ${fmt(x.result.total)}점</span></span>` : '<span class="muted">미제출</span>') + '<span class="go">정답 ›</span></button>').join('') +
+      (ended.length > shown.length ? `<button class="link c" id="end-more">지난 회차 ${ended.length - shown.length}개 더 보기</button>` : '')
+      : '<div class="empty sm">아직 끝난 회차가 없어요. 선생님이 회차를 닫으면 여기서 정답을 볼 수 있어요.</div>';
     show('v-home');
   }
   $('#reload').onclick = home;
   $('#opens').addEventListener('click', e => {
     const g = e.target.closest('[data-go]'), s = e.target.closest('[data-see]');
     if (g) openAnswer(opens[+g.dataset.go]);
-    if (s) { const o = opens[+s.dataset.see]; showResult(o, o.done, false); }
+    if (s) { const o = opens[+s.dataset.see]; showResult(o, o.result, false); }
+  });
+  $('#ended').addEventListener('click', e => {
+    if (e.target.closest('#end-more')) { endedAll = true; renderHome(); return; }
+    const b = e.target.closest('[data-end]'); if (!b) return;
+    const x = ended[+b.dataset.end];
+    if (x.result) return showResult(x, x.result, true);
+    if (x.key) ask(`<h3>${esc(rn(x))} 정답표</h3><p class="muted">내지 않은 회차예요.</p><div class="agrid">` +
+      x.key.split('').map((a, i) => `<div class="ac"><b>${i + 1}</b><span>${NUM[+a - 1]}</span></div>`).join('') + '</div>', '닫기');
   });
 
   // ---------- 답 누르기 ----------
@@ -144,7 +169,7 @@
     cur = o;
     try { picks = JSON.parse(localStorage.getItem(draftKey(o)) || 'null'); } catch (e) { picks = null; }
     if (!Array.isArray(picks) || picks.length !== o.n) picks = Array(o.n).fill(0);
-    $('#ans-head').innerHTML = `<div>${kindTag(o.kind)} <b>${o.no}회차</b> · ${md(o.date)}</div><div class="muted">${o.n}문항 · 종이 시험지에서 푼 답을 눌러 주세요. 다시 누르면 지워져요.</div>`;
+    $('#ans-head').innerHTML = `<div>${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)}</div><div class="muted">${o.n}문항 · 종이 시험지에서 푼 답을 눌러 주세요. 다시 누르면 지워져요.</div>`;
     $('#omr').innerHTML = picks.map((p, i) => `<div class="orow" data-q="${i}"><b>${i + 1}</b>` +
       [1, 2, 3, 4, 5].map(c => `<button class="ob" data-c="${c}" aria-label="${i + 1}번 ${c}번 답">${NUM[c - 1]}</button>`).join('') + '</div>').join('');
     paint();
@@ -188,7 +213,7 @@
   // ---------- 결과 ----------
   function showResult(o, res, closed) {
     $('#res-head').className = 'open' + (closed ? ' done' : '');
-    $('#res-head').innerHTML = `<div>${kindTag(o.kind)} <b>${o.no}회차</b> ${closed ? '· 선생님이 닫음 · 정답 공개' : '제출 완료'}</div><div class="muted">${md(o.date)}${res.time ? ' · 낸 시각 ' + esc(res.time.slice(11)) : ''}</div>`;
+    $('#res-head').innerHTML = `<div>${kindTag(o.kind)} <b>${esc(rn(o))}</b> ${closed ? '· 선생님이 닫음 · 정답 공개' : '제출 완료'}</div><div class="muted">${md(o.date)}${res.time ? ' · 낸 시각 ' + esc(res.time.slice(11)) : ''}</div>`;
     $('#res-score').textContent = fmt(res.score);
     $('#res-total').textContent = `/ ${fmt(res.total)}점`;
     $('#res-n').innerHTML = `${res.n}문항 중 <b>${res.correct}문항</b> 맞았어요`;
@@ -207,18 +232,8 @@
   }
   $('#res-home').onclick = home;
 
-  // ---------- 내 기록 ----------
-  let rec = [];
-  $('#to-rec').onclick = async () => {
-    busy('기록을 불러오는 중…');
-    try {
-      const r = await api({ a: 'sRecord', ...who() });
-      if (!r.ok) return toast(ERR[r.error] || ('불러오지 못했어요: ' + r.error), 5000);
-      rec = r.rounds || [];
-      renderRecord();
-    } catch (x) { toast('인터넷 연결을 확인하고 다시 눌러 주세요.', 5000); }
-    finally { busy(false); }
-  };
+  // ---------- 내 기록: 점수 변화 그래프만(2026-12-15 선생님 요청, 회차별 표는 처음 화면 '끝난 회차'로 옮김) ----------
+  $('#to-rec').onclick = () => renderRecord();
   $('#rec-home').onclick = home;
   function renderRecord() {
     // 용도(수업·아침 자습)마다 그래프를 따로 그린다(2026-12-15 선생님 요청). 눈금은 같게.
@@ -229,31 +244,20 @@
       return `<div class="kh">${kindTag(k)}${done.length ? `<span class="muted">${done.length}회 · 평균 ${fmt(avg)}점</span>` : ''}</div>` +
         (done.length ? lineChart(done, k, ymax) : `<div class="empty sm">아직 낸 ${k} 회차가 없어요.</div>`);
     }).join('');
-    $('#rec-rows').innerHTML = rec.slice().reverse().map((x, i) => {
-      const k = rec.length - 1 - i, res = x.result;
-      return `<tr class="click" data-k="${k}"><td>${x.no}</td><td>${mdS(x.date)}</td><td>${kindTag(x.kind)}</td>` +
-        (res ? `<td class="n"><b>${fmt(res.score)}</b></td><td class="n">${res.correct}/${res.n}</td>` : '<td class="n muted">미제출</td><td></td>') + '</tr>';
-    }).join('');
     show('v-rec');
   }
-  $('#rec-rows').addEventListener('click', e => {
-    const tr = e.target.closest('tr[data-k]'); if (!tr) return;
-    const x = rec[+tr.dataset.k];
-    if (x.result) return showResult(x, x.result, x.closed);
-    if (x.closed && x.key) return ask(`<h3>${x.no}회차 정답표</h3><p class="muted">내지 않은 회차예요.</p><div class="agrid">` +
-      x.key.split('').map((a, i) => `<div class="ac"><b>${i + 1}</b><span>${NUM[+a - 1]}</span></div>`).join('') + '</div>', '닫기');
-    toast('아직 내지 않은 회차예요.');
-  });
   function lineChart(rows, kind, ymax) {
-    const W = 520, H = 190, L = 30, R = 36, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
+    const W = 340, H = 170, L = 28, R = 30, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
     const X = i => L + (rows.length > 1 ? iw * i / (rows.length - 1) : iw / 2), Y = v => T + ih * (1 - v / ymax);
     let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${kind} 회차별 내 점수 그래프">`;
     for (let t = 0; t <= ymax; t += 10) s += `<line x1="${L}" x2="${L + iw}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t ? '#e7e7e7' : '#c2c2c2'}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" class="tk">${t}</text>`;
-    const step = Math.ceil(rows.length / 12);
-    rows.forEach((x, i) => { if (i % step === 0 || i === rows.length - 1) s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" class="tk">${x.no}</text>`; });
+    // 가로축 = 회차 이름(2026-12-15 선생님 요청). 글자가 겹치지 않게 마지막 회차부터 거꾸로 건너뛰며 적는다
+    const labs = rows.map(x => clip(axisLab(x), 84)), lw = Math.max(...labs.map(textW)) + 10;
+    const gap = rows.length > 1 ? iw / (rows.length - 1) : iw, step = Math.max(1, Math.ceil(lw / gap));
+    for (let i = rows.length - 1; i >= 0; i -= step) { const w = textW(labs[i]) / 2, cx = Math.min(W - w, Math.max(w, X(i))); s += `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="tk">${esc(labs[i])}</text>`; }
     s += `<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${rows.map((x, i) => X(i) + ',' + Y(x.result.score)).join(' ')}"/>`;
     rows.forEach((x, i) => {
-      s += `<circle cx="${X(i)}" cy="${Y(x.result.score)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(x.result.score)}" r="4.5" fill="#257de0" stroke="#257de0" stroke-width="2"><title>${x.no}회차 ${fmt(x.result.score)}점</title></circle>`;
+      s += `<circle cx="${X(i)}" cy="${Y(x.result.score)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(x.result.score)}" r="4.5" fill="#257de0" stroke="#257de0" stroke-width="2"><title>${esc(rn(x))} ${fmt(x.result.score)}점</title></circle>`;
     });
     const l = rows[rows.length - 1];
     s += `<text x="${X(rows.length - 1) + 9}" y="${Y(l.result.score) + 4}" class="vl">${fmt(l.result.score)}</text></svg>`;

@@ -526,7 +526,7 @@
         st.sets.unshift({ date: iso(new Date()), name: r.name, who: st.who, n: ids.length, ids });
         if (window.RES) window.RES.reset();
         renderList();
-        dialog(`<h2>${r.no}회차를 열었습니다</h2><p>${bans.join(', ')}반 학생의 답안 앱에 <b>${esc(r.name)}</b>이(가) 떴습니다.</p>` +
+        dialog(`<h2>회차를 열었습니다</h2><p>${bans.join(', ')}반 학생의 답안 앱에 <b>${esc(r.name)}</b>이(가) 떴습니다.</p>` +
           `<p class="muted">학생들이 다 내면 <b>회차 결과</b>에서 '회차 닫기'를 눌러 주세요. 닫아야 학생에게 정답이 보입니다. 학생 앱 주소와 QR은 <b>학생 명단</b>에 있습니다.</p>` +
           `<div class="row"><span class="sp"></span><button class="btn pri" id="go-res">회차 결과 보기</button></div>`);
         $('#go-res').onclick = () => { $('#dlg').hidden = true; showView('result'); };

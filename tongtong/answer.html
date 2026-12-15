@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#1f4e9c">
 <title>통통 답안</title>
-<link rel="stylesheet" href="answer.css?v=4fe0b39a">
+<link rel="stylesheet" href="answer.css?v=07b890d6">
 </head>
 <body>
 <header class="top">
@@ -50,7 +50,9 @@
   <section id="v-home" class="view" hidden>
     <div class="row"><h2>지금 열린 회차</h2><span class="sp"></span><button class="btn sm" id="reload">↻ 새로 고침</button></div>
     <div id="opens"></div>
-    <button class="btn wide" id="to-rec">📈 내 기록 보기</button>
+    <h3>끝난 회차 <span class="muted">누르면 점수와 정답</span></h3>
+    <div id="ended"></div>
+    <button class="btn wide" id="to-rec">📈 내 기록 보기 (점수 변화)</button>
   </section>
 
   <!-- 답 누르기 -->
@@ -74,10 +76,9 @@
   <!-- 내 기록 -->
   <section id="v-rec" class="view" hidden>
     <div class="row"><h2>내 기록</h2><span class="sp"></span><button class="btn sm" id="rec-home">← 처음으로</button></div>
-    <h3>회차별 내 점수</h3>
+    <h3>회차별 내 점수 변화</h3>
     <div id="rec-chart"></div>
-    <h3>회차별 기록 <span class="muted">누르면 자세히</span></h3>
-    <table class="t"><thead><tr><th>회차</th><th>날짜</th><th>용도</th><th class="n">점수</th><th class="n">맞은 수</th></tr></thead><tbody id="rec-rows"></tbody></table>
+    <p class="hint">회차마다 점수와 정답은 처음 화면의 '끝난 회차'에서 볼 수 있어요.</p>
   </section>
 </main>
 
@@ -88,6 +89,6 @@
 <div class="toast" id="toast" hidden></div>
 
 <script src="config.js?v=c3c59a70"></script>
-<script src="answer.js?v=1776825f"></script>
+<script src="answer.js?v=0b98ffed"></script>
 </body>
 </html>

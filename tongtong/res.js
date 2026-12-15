@@ -11,6 +11,11 @@
   const T = () => window.TTAPP;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = x => String(+(+x).toFixed(1));
+  // 회차 이름: 선생님이 회차를 열 때 넣은 이름(비우면 '7회차 수업'). 화면에는 번호 대신 이 이름을 쓴다(2026-12-15 선생님 요청)
+  const rn = r => r.name || `${r.no}회차`;
+  const axisLab = r => { const s = rn(r); return s === `${r.no}회차 ${r.kind}` ? `${r.no}회차` : s; };
+  const textW = s => [...String(s)].reduce((w, c) => w + (/[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3\u4e00-\u9fff]/.test(c) ? 11 : 6.5), 0);
+  const clip = (s, maxW) => { s = String(s); if (textW(s) <= maxW) return s; let o = ''; for (const c of s) { if (textW(o + c + '…') > maxW) break; o += c; } return o + '…'; };
   const md = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}월 ${+m[3]}일` : (d || ''); };
   const mdS = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}/${+m[3]}` : (d || ''); };
   const WD = '일월화수목금토';
@@ -89,10 +94,10 @@
     return out.map(rs => {
       const a = rs[0], b = rs[rs.length - 1];
       let lab;
-      if (g.mode === 'n') lab = a.no === b.no ? `${a.no}회차` : `${a.no}~${b.no}회차`;
+      if (g.mode === 'n') lab = a.no === b.no ? clip(rn(a), 120) : `${clip(rn(a), 70)} ~ ${clip(rn(b), 70)}`;
       else if (g.mode === 'week') { const m = new Date(monday(a.date) + 'T00:00:00'), f = new Date(m); f.setDate(m.getDate() + 4); lab = `${m.getMonth() + 1}/${m.getDate()}~${f.getMonth() === m.getMonth() ? f.getDate() : (f.getMonth() + 1) + '/' + f.getDate()} 주`; }
       else lab = `${+a.date.slice(5, 7)}월`;
-      const sub = `${rs.length}회 · ` + (g.mode === 'n' ? mdS(a.date) + (rs.length > 1 ? '~' + mdS(b.date) : '') : a.no + (rs.length > 1 ? '~' + b.no : '') + '회차');
+      const sub = `${rs.length}회 · ` + (g.mode === 'n' ? mdS(a.date) + (rs.length > 1 ? '~' + mdS(b.date) : '') : clip(rn(a), 70) + (rs.length > 1 ? ' ~ ' + clip(rn(b), 70) : ''));
       return { rs, lab, sub };
     });
   }
@@ -117,8 +122,10 @@
     const X = i => L + (n > 1 ? iw * i / (n - 1) : iw / 2), Y = v => Tp + ih * (1 - v / ymax);
     let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="회차별 점수 그래프">`;
     for (let t = 0; t <= ymax; t += 10) s += `<line x1="${L}" x2="${L + iw}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t ? GRID : BASE}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" class="tk">${t}</text>`;
-    const step = Math.ceil(n / 24);
-    pts.forEach((p, i) => { if (i % step === 0 || i === n - 1) s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" class="tk">${esc(p.lab)}</text>`; });
+    // 가로축 = 회차 이름. 글자가 겹치지 않게 마지막 회차부터 거꾸로 건너뛰며 적는다
+    const labs = pts.map(p => clip(p.lab, 96)), lw = Math.max(...labs.map(textW)) + 12;
+    const step = Math.max(1, Math.ceil(lw / (n > 1 ? iw / (n - 1) : iw)));
+    for (let i = n - 1; i >= 0; i -= step) { const w = textW(labs[i]) / 2, cx = Math.min(W - w, Math.max(w, X(i))); s += `<text x="${cx}" y="${H - 8}" text-anchor="middle" class="tk">${esc(labs[i])}</text>`; }
     const seg = pts.map((p, i) => (p.v == null ? null : X(i) + ',' + Y(p.v))).filter(Boolean);
     s += `<polyline fill="none" stroke="${SER}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${seg.join(' ')}"/>`;
     let last = -1;
@@ -175,7 +182,7 @@
     const A = x.ans[r.no] || {}, sub = Object.values(A), open = r.status === '열림';
     const scores = sub.map(a => a.score), avg = scores.length ? scores.reduce((p, q) => p + q, 0) / scores.length : 0, total = r.points.reduce((p, q) => p + q, 0);
     const miss = x.students.filter(s => !s.gone && !A[s.no]);
-    const sel = `<select class="sel" id="r-round">${x.rounds.slice().reverse().map(q => `<option value="${q.no}"${q.no === r.no ? ' selected' : ''}>${q.no}회차 · ${md(q.date)}(${wd(q.date)}) ${esc(q.kind)}${q.status === '열림' ? ' · 열림' : ''}</option>`).join('')}</select>`;
+    const sel = `<select class="sel" id="r-round">${x.rounds.slice().reverse().map(q => `<option value="${q.no}"${q.no === r.no ? ' selected' : ''}>${esc(rn(q))} · ${md(q.date)}(${wd(q.date)})${rn(q).includes(q.kind) ? '' : ' ' + esc(q.kind)}${q.status === '열림' ? ' · 열림' : ''}</option>`).join('')}</select>`;
     const state = open ? `<span class="st open">● 열림 · 학생이 내는 중</span>` : `<span class="muted">${esc(r.opened.slice(11))} 열림 · ${esc(r.closed.slice(5).replace('-', '/'))} 닫음 · 학생 앱에 정답 공개됨</span>`;
     const btns = (open ? `<button class="btn pri" id="r-close">회차 닫기 · 정답 공개</button>` : `<button class="btn" id="r-reopen">다시 열기</button>`) + `<button class="btn" id="r-csv">엑셀로 받기</button>`;
     let h = topBar(sel + kindTag(r.kind) + state + btns);
@@ -229,14 +236,14 @@
     h += `<div class="side2"><div class="card slist">${list}</div><div>`;
     const lastA = done.length ? done[done.length - 1] : null;
     const firstN = sc.slice(0, R.grp.s.n), lastN = sc.slice(-R.grp.s.n), av = a => a.reduce((p, q) => p + q, 0) / a.length;
-    h += `<div class="tiles">${tile('이번 점수', lastA ? fmt(lastA.a.score) + '점' : '–', lastA ? `${lastA.r.no}회차 ${esc(lastA.r.kind)}` : '')}${tile('평균', sc.length ? fmt(avg) + '점' : '–', `${sc.length}회 낸 점수`)}` +
+    h += `<div class="tiles">${tile('이번 점수', lastA ? fmt(lastA.a.score) + '점' : '–', lastA ? esc(rn(lastA.r)) : '')}${tile('평균', sc.length ? fmt(avg) + '점' : '–', `${sc.length}회 낸 점수`)}` +
       `${tile(`처음 ${firstN.length}회 → 최근 ${lastN.length}회 평균`, sc.length >= 2 ? `${fmt(av(firstN))} → ${fmt(av(lastN))}` : '–', sc.length >= 2 ? `${(av(lastN) - av(firstN) >= 0 ? '+' : '') + fmt(av(lastN) - av(firstN))}점 · 묶기 회차 수만큼` : '')}` +
       `${tile('가장 약한 영역', w >= 0 ? AREAS[w] : '–', w >= 0 ? `${lastG.lab} 정답률 ${lastRate[w]}%` : '')}</div>`;
     // 용도(수업·아침 자습)마다 그래프를 따로 그린다(2026-12-15 선생님 요청). 눈금은 같게.
     const ymax = Math.max(50, ...x.rounds.map(r => r.points.reduce((p, q) => p + q, 0)));
     const kindChart = k => {
       const mk = mine.filter(m => m.r.kind === k), dk = mk.filter(m => m.a);
-      const pts = mk.map(m => ({ lab: String(m.r.no), v: m.a ? m.a.score : null, filled: true, tip: `${m.a ? fmt(m.a.score) + '점' : '미제출'} · ${m.r.no}회차 ${mdS(m.r.date)} ${m.r.kind}` }));
+      const pts = mk.map(m => ({ lab: axisLab(m.r), v: m.a ? m.a.score : null, filled: true, tip: `${m.a ? fmt(m.a.score) + '점' : '미제출'} · ${rn(m.r)} · ${mdS(m.r.date)}` }));
       return `<div class="kh">${kindTag(k)}<span class="muted">${mk.length}회차 중 ${dk.length}회 제출${dk.length ? ' · 평균 ' + fmt(dk.reduce((p, m) => p + m.a.score, 0) / dk.length) + '점' : ''}</span></div>` +
         (mk.length ? lineChart(pts, 900, 200, ymax) : `<div class="empty sm">아직 ${k} 회차가 없습니다.</div>`);
     };
@@ -249,9 +256,9 @@
     h += `<div class="card pad"><h3>선생님 메모 <span class="muted">학생에게는 안 보임</span></h3><textarea id="memo-in" placeholder="상담 내용, 다음에 짚어 줄 개념 등"></textarea><div class="row"><span class="sp"></span><button class="btn pri" id="memo-save">메모 남기기</button></div>` +
       (memos.length ? `<ul class="memos">${memos.map(m => `<li><span class="muted">${esc(m.date)}${m.who ? ' · ' + esc(m.who) : ''}</span><div>${esc(m.text).replace(/\n/g, '<br>')}</div></li>`).join('')}</ul>` : '') + '</div>';
     const rows = mine.slice().reverse().map(m => {
-      if (!m.a) return `<tr class="nos"><td>${m.r.no}</td><td>${mdS(m.r.date)}(${wd(m.r.date)})</td><td>${kindTag(m.r.kind)}</td><td colspan="3">미제출</td></tr>`;
+      if (!m.a) return `<tr class="nos"><td>${esc(rn(m.r))}</td><td>${mdS(m.r.date)}(${wd(m.r.date)})</td><td>${kindTag(m.r.kind)}</td><td colspan="3">미제출</td></tr>`;
       const wn = []; for (let i = 0; i < m.r.n; i++) if (m.a.ch[i] !== m.r.ans[i]) wn.push(i + 1);
-      return `<tr><td>${m.r.no}</td><td>${mdS(m.r.date)}(${wd(m.r.date)})</td><td>${kindTag(m.r.kind)}</td><td class="n"><b>${fmt(m.a.score)}</b></td><td class="n">${m.a.correct}/${m.r.n}</td><td class="wn">${wn.join(', ')}</td></tr>`;
+      return `<tr><td>${esc(rn(m.r))}</td><td>${mdS(m.r.date)}(${wd(m.r.date)})</td><td>${kindTag(m.r.kind)}</td><td class="n"><b>${fmt(m.a.score)}</b></td><td class="n">${m.a.correct}/${m.r.n}</td><td class="wn">${wn.join(', ')}</td></tr>`;
     }).join('');
     h += `<div class="card pad"><h3>회차별 기록</h3><table class="t"><thead><tr><th>회차</th><th>날짜</th><th>용도</th><th class="n">점수</th><th class="n">맞은 수</th><th>틀린 번호</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     return h + '</div></div>';
@@ -311,14 +318,14 @@
       const wn = []; for (let i = 0; i < r.n; i++) if (a.ch[i] !== r.ans[i]) wn.push(i + 1);
       rows.push([s.no, s.name, a.score, a.correct, wn.join(' ')].concat(a.ch.split('').map(c => (c === '0' ? '' : c))));
     });
-    csv(`통통_${R.ban}반_${r.no}회차.csv`, rows);
+    csv(`통통_${R.ban}반_${rn(r).replace(/[\\/:*?"<>|\s]+/g, '_')}.csv`, rows);
   }
   function csvArea() {
     const x = cls(), G = groups(x.rounds, R.grp.a), g = G[R.grp.a.pick]; if (!g) return;
     const rows = [['학생'].concat(AREAS)];
     rows.push([`${R.ban}반 전체`].concat(AREAS.map((_, a) => rate(x, null, g.rs, a))));
     x.students.forEach(s => rows.push([`${s.no}. ${s.name}`].concat(AREAS.map((_, a) => rate(x, s.no, g.rs, a)))));
-    csv(`통통_${R.ban}반_영역통계_${g.lab.replace(/[\/~ ]/g, '_')}.csv`, rows);
+    csv(`통통_${R.ban}반_영역통계_${g.lab.replace(/[\\/:*?"<>|\s~…]+/g, '_')}.csv`, rows);
   }
 
   // ---------- 누르기 ----------
@@ -374,14 +381,14 @@
     if (t.closest('#r-close')) {
       const r = x.rounds.find(q => q.no === R.round), A = x.ans[r.no] || {};
       const left = x.students.filter(s => !s.gone && !A[s.no]).length;
-      if (!await ask(`<h2>${r.no}회차를 닫을까요?</h2><p>닫으면 학생은 더 낼 수 없고, 학생 앱에 <b>정답</b>이 보입니다.${left ? `<br><b>아직 안 낸 학생 ${left}명</b>이 있습니다.` : ''}</p><p class="muted">실수로 닫았으면 '다시 열기'로 열 수 있습니다(그동안 정답을 본 학생이 있을 수 있음).</p>`, '닫기')) return;
-      if (await call({ a: 'closeRound', no: r.no }, `${r.no}회차를 닫았습니다. 학생 앱에 정답이 보입니다.`)) { r.status = '닫힘'; r.closed = stampNow(); render(); }
+      if (!await ask(`<h2>이 회차를 닫을까요?</h2><p><b>${esc(rn(r))}</b> · ${md(r.date)}</p><p>닫으면 학생은 더 낼 수 없고, 학생 앱에 <b>정답</b>이 보입니다.${left ? `<br><b>아직 안 낸 학생 ${left}명</b>이 있습니다.` : ''}</p><p class="muted">실수로 닫았으면 '다시 열기'로 열 수 있습니다(그동안 정답을 본 학생이 있을 수 있음).</p>`, '닫기')) return;
+      if (await call({ a: 'closeRound', no: r.no }, `'${rn(r)}' 회차를 닫았습니다. 학생 앱에 정답이 보입니다.`)) { r.status = '닫힘'; r.closed = stampNow(); render(); }
       return;
     }
     if (t.closest('#r-reopen')) {
       const r = x.rounds.find(q => q.no === R.round);
-      if (!await ask(`<h2>${r.no}회차를 다시 열까요?</h2><p>학생이 다시 낼 수 있게 되고, 학생 앱에서 정답이 다시 가려집니다. 이미 정답을 본 학생이 있을 수 있습니다.</p>`, '다시 열기')) return;
-      if (await call({ a: 'closeRound', no: r.no, reopen: true }, `${r.no}회차를 다시 열었습니다.`)) { r.status = '열림'; r.closed = ''; render(); }
+      if (!await ask(`<h2>이 회차를 다시 열까요?</h2><p><b>${esc(rn(r))}</b> · ${md(r.date)}</p><p>학생이 다시 낼 수 있게 되고, 학생 앱에서 정답이 다시 가려집니다. 이미 정답을 본 학생이 있을 수 있습니다.</p>`, '다시 열기')) return;
+      if (await call({ a: 'closeRound', no: r.no, reopen: true }, `'${rn(r)}' 회차를 다시 열었습니다.`)) { r.status = '열림'; r.closed = ''; render(); }
       return;
     }
     const rs = t.closest('[data-reset]');
