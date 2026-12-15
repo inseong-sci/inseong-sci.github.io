@@ -262,8 +262,23 @@
     rows.forEach((x, i) => {
       s += `<circle cx="${X(i)}" cy="${Y(x.result.score)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(x.result.score)}" r="4.5" fill="#257de0" stroke="#257de0" stroke-width="2"><title>${esc(rn(x))} ${fmt(x.result.score)}점</title></circle>`;
     });
-    const l = rows[rows.length - 1];
-    s += `<text x="${X(rows.length - 1) + 9}" y="${Y(l.result.score) + 4}" class="vl">${fmt(l.result.score)}</text></svg>`;
+    // 점마다 점수(2026-12-15 선생님 요청: 폰은 마우스를 올릴 수 없으니 글자로). 점 위에 적고, 위가 좁거나 옆 글자와 겹치면 아래에,
+    // 둘 다 겹치면 건너뛴다. 최근 회차부터 자리를 잡는다(최근 점수가 늘 보이게).
+    const boxes = [], hit = b => boxes.some(o => b.x1 < o.x2 + 2 && o.x1 < b.x2 + 2 && b.y1 < o.y2 + 1 && o.y1 < b.y2 + 1);
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const v = fmt(rows[i].result.score), y = Y(rows[i].result.score), w = v.length * 6.8 + 2;
+      const cx = Math.min(W - w / 2, Math.max(L - 2 + w / 2, X(i)));   // 왼쪽 눈금 숫자와 붙지 않게
+      const up = y - 9, down = y + 19;
+      const tries = (up - 11 < 0 ? [down, up] : [up, down]).filter(ty => ty <= T + ih - 3 || ty === up);
+      for (const ty of tries) {
+        const b = { x1: cx - w / 2, x2: cx + w / 2, y1: ty - 11, y2: ty + 2 };
+        if (hit(b)) continue;
+        boxes.push(b);
+        s += `<text x="${cx}" y="${ty}" text-anchor="middle" class="${i === rows.length - 1 ? 'vl' : 'pv'}">${v}</text>`;
+        break;
+      }
+    }
+    s += '</svg>';
     return s;
   }
 

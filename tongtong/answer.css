@@ -67,7 +67,8 @@ label input, label select { display: block; width: 100%; margin-top: 4px; font-s
 /* 기록 */
 .chart { display: block; width: 100%; height: auto; overflow: visible; }
 .chart .tk { font: 400 11px 'TT Sans', sans-serif; fill: var(--sub); }
-.chart .vl { font: 700 12px 'TT Sans', sans-serif; fill: var(--ink); }
+.chart .vl { font: 700 12px 'TT Sans', sans-serif; fill: var(--ink); stroke: #fff; stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; }
+.chart .pv { font: 700 11px 'TT Sans', sans-serif; fill: var(--sub); stroke: #fff; stroke-width: 3px; stroke-linejoin: round; paint-order: stroke; }
 .kh { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; }
 .empty.sm { padding: 12px 8px; font-size: 13px; }
 .key { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 12px; color: var(--sub); }

@@ -137,28 +137,24 @@
       s += `<circle cx="${X(i)}" cy="${Y(p.v)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(p.v)}" r="4.5" fill="${p.filled ? SER : '#fff'}" stroke="${SER}" stroke-width="2"/>` +
         `<circle cx="${X(i)}" cy="${Y(p.v)}" r="13" fill="transparent" data-tip="${esc(p.tip)}" tabindex="0"/>`;
     });
-    if (last >= 0) s += `<text x="${X(last) + 9}" y="${Y(pts[last].v) + 4}" class="vl">${fmt(pts[last].v)}</text>`;
-    return s + '</svg>';
-  }
-  const barPath = (x, y, bw, base) => { const r = Math.min(4, (base - y) / 2); return `M${x},${base}V${y + r}Q${x},${y} ${x + r},${y}H${x + bw - r}Q${x + bw},${y} ${x + bw},${y + r}V${base}Z`; };
-  function colChart(cols, W, H, ymax, ticks, opt) {
-    opt = opt || {};
-    const L = 36, Rr = opt.ref ? 72 : 10, Tp = 16, B = opt.two ? 40 : 26, iw = W - L - Rr, ih = H - Tp - B, n = cols.length, band = iw / n, bw = Math.min(24, band - 4);
-    const Y = v => Tp + ih * (1 - v / ymax);
-    let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">`;
-    ticks.forEach(t => { s += `<line x1="${L}" x2="${L + iw}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t ? GRID : BASE}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" class="tk">${t}${opt.unit || ''}</text>`; });
-    cols.forEach((c, i) => {
-      const cx = L + band * i + band / 2;
-      s += `<text x="${cx}" y="${Tp + ih + 15}" text-anchor="middle" class="tk">${esc(c.lab)}</text>`;
-      if (c.lab2) s += `<text x="${cx}" y="${Tp + ih + 29}" text-anchor="middle" class="tk2">${esc(c.lab2)}</text>`;
-      if (c.v == null) s += `<text x="${cx}" y="${Y(0) - 6}" text-anchor="middle" class="tk">–</text>`;
-      else {
-        s += `<path d="${barPath(cx - bw / 2, Y(c.v), bw, Y(0))}" fill="${SER}"/>`;
-        if (opt.labelIf && opt.labelIf(c.v)) s += `<text x="${cx}" y="${Y(c.v) - 5}" text-anchor="middle" class="vl">${fmt(c.v)}</text>`;
+    // 점마다 점수(2026-12-15 선생님 요청). 점 위에 적고, 위가 좁거나 옆 글자와 겹치면 아래에, 둘 다 겹치면 건너뛴다.
+    // 최근 회차부터 자리를 잡는다(최근 점수가 늘 보이게). 미제출 '–' 자리도 피한다.
+    const boxes = [], hit = b => boxes.some(o => b.x1 < o.x2 + 2 && o.x1 < b.x2 + 2 && b.y1 < o.y2 + 1 && o.y1 < b.y2 + 1);
+    pts.forEach((p, i) => { if (p.v == null) boxes.push({ x1: X(i) - 5, x2: X(i) + 5, y1: Y(0) - 16, y2: Y(0) - 2 }); });
+    for (let i = n - 1; i >= 0; i--) {
+      if (pts[i].v == null) continue;
+      const v = fmt(pts[i].v), y = Y(pts[i].v), w = v.length * 7.4 + 2;
+      const cx = Math.min(W - w / 2, Math.max(L - 2 + w / 2, X(i)));
+      const up = y - 10, down = y + 21;
+      const tries = (up - 12 < 0 ? [down, up] : [up, down]).filter(ty => ty <= Tp + ih - 3 || ty === up);
+      for (const ty of tries) {
+        const b = { x1: cx - w / 2, x2: cx + w / 2, y1: ty - 12, y2: ty + 2 };
+        if (hit(b)) continue;
+        boxes.push(b);
+        s += `<text x="${cx}" y="${ty}" text-anchor="middle" class="${i === last ? 'vl' : 'pv'}">${v}</text>`;
+        break;
       }
-      s += `<rect class="hit" x="${cx - band / 2}" y="${Tp}" width="${band}" height="${ih}" fill="transparent" data-tip="${esc(c.tip)}"/>`;
-    });
-    if (opt.ref) s += `<line x1="${L}" x2="${L + iw}" y1="${Y(opt.ref[0])}" y2="${Y(opt.ref[0])}" stroke="${SUB}" stroke-width="1.5" stroke-dasharray="6 4" pointer-events="none"/><text x="${L + iw + 6}" y="${Y(opt.ref[0]) + 4}" class="tk">${esc(opt.ref[1])}</text>`;
+    }
     return s + '</svg>';
   }
   const tile = (l, v, s) => `<div class="tile"><div class="tl">${l}</div><div class="tv">${v}</div><div class="ts">${s || ''}</div></div>`;
@@ -190,8 +186,6 @@
     let h = topBar(sel + kindTag(r.kind) + state + btns);
     h += `<div class="tiles">${tile('제출', `${sub.length} / ${x.students.filter(s => !s.gone).length}`, miss.length ? '미제출 ' + miss.slice(0, 6).map(s => s.no + '번').join(', ') + (miss.length > 6 ? ' 등' : '') : '모두 냄')}` +
       `${tile('평균', sub.length ? fmt(avg) + '점' : '–', fmt(total) + '점 만점')}${tile('가장 높은 점수', sub.length ? fmt(Math.max(...scores)) + '점' : '–')}${tile('가장 낮은 점수', sub.length ? fmt(Math.min(...scores)) + '점' : '–')}</div>`;
-    const cols = x.students.map(s => ({ lab: String(s.no), v: A[s.no] ? A[s.no].score : null, tip: `${A[s.no] ? fmt(A[s.no].score) + '점' : '미제출'} · ${s.no}번 ${s.name}` }));
-    h += `<div class="card pad"><h3>학생별 점수 <span class="muted">번호 순 · 막대에 마우스를 올리면 이름과 점수</span></h3>${cols.length ? colChart(cols, 1180, 250, Math.max(50, total), ticks(total), { ref: sub.length ? [avg, '평균 ' + fmt(avg)] : null }) : '<div class="empty">등록한 학생이 없습니다.</div>'}</div>`;
     const items = [];
     for (let i = 0; i < r.n; i++) {
       const cnt = [0, 0, 0, 0, 0, 0]; sub.forEach(a => { cnt[+a.ch[i] || 0]++; });
@@ -200,8 +194,19 @@
       items.push({ i, rt, wc, wr: wc && sub.length ? Math.round(100 * cnt[wc] / sub.length) : 0, area: r.areas[i], lv: r.levels[i], title: r.titles[i] || r.ids[i] });
     }
     const sh = a => SHORT[a] || a || '';
-    const qcols = items.map(q => ({ lab: String(q.i + 1), lab2: sh(q.area), v: q.rt, tip: q.rt == null ? '낸 학생 없음' : `${q.rt}% · ${q.i + 1}번 ${q.title} (${sh(q.area)}·${q.lv})${q.wc ? ' · 많이 고른 오답 ' + NUM[q.wc - 1] : ''}` }));
-    h += `<div class="card pad"><h3>문항별 정답률 <span class="muted">아래 글자는 영역 · 50% 아래만 숫자 · 막대에 마우스를 올리면 문항 제목과 많이 고른 오답</span></h3>${colChart(qcols, 1180, 250, 100, [0, 25, 50, 75, 100], { unit: '%', two: true, labelIf: v => v < 50 })}</div>`;
+    // 문항별 정답률은 표로(2026-12-15 선생님 요청: 그래프보다 숫자가 눈에 확연히). 문항이 25개를 넘으면 25개씩 나눠 적는다
+    const qtab = [];
+    for (let k = 0; k < items.length; k += 25) {
+      const part = items.slice(k, k + 25), pad = Array(25 - part.length).fill('<td></td>').join(''), hd = h2 => `<th>${h2}</th>`;
+      qtab.push(`<div class="qwrap"><table class="t heat qt"><thead><tr>${hd('번호')}${part.map(q => `<th>${q.i + 1}</th>`).join('')}${pad.replace(/td/g, 'th')}</tr></thead><tbody>` +
+        `<tr>${hd('영역')}${part.map(q => `<td class="qa">${esc(sh(q.area))}</td>`).join('')}${pad}</tr>` +
+        `<tr>${hd('난이도')}${part.map(q => `<td class="qa">${esc(q.lv)}</td>`).join('')}${pad}</tr>` +
+        `<tr>${hd('정답')}${part.map(q => `<td class="qa">${NUM[+r.ans[q.i] - 1]}</td>`).join('')}${pad}</tr>` +
+        `<tr class="qr2">${hd('정답률')}${part.map(q => cell(q.rt, `${q.i + 1}번 ${q.title} (${sh(q.area)}·${q.lv})`)).join('')}${pad}</tr>` +
+        `<tr>${hd('많이 고른 오답')}${part.map(q => `<td class="qa">${q.wc ? `${NUM[q.wc - 1]}<br><span class="muted">${q.wr}%</span>` : '–'}</td>`).join('')}${pad}</tr>` +
+        '</tbody></table></div>');
+    }
+    h += `<div class="card pad"><h3>문항별 정답률 <span class="muted">${sub.length}명이 낸 답 기준 · 정답률 칸에 마우스를 올리면 문항 제목</span></h3>${sub.length ? qtab.join('') + legend() : '<div class="empty">아직 낸 학생이 없습니다.</div>'}</div>`;
     const rows = x.students.map(s => {
       const a = A[s.no];
       if (!a) return `<tr class="nos"><td>${s.no}</td><td>${esc(s.name)}</td><td colspan="3">미제출</td><td></td></tr>`;
@@ -211,21 +216,18 @@
     }).join('');
     const low = items.filter(q => q.rt != null).sort((a, b) => a.rt - b.rt).slice(0, 5);
     const lowRows = low.map(q => `<tr><td>${q.i + 1}번</td><td>${esc(q.title)}</td><td>${sh(q.area)}·${esc(q.lv)}</td><td class="n"><b>${q.rt}%</b></td><td>정답 ${NUM[+r.ans[q.i] - 1]}${q.wc ? ` · ${NUM[q.wc - 1]}을 ${q.wr}%가 고름` : ''}</td></tr>`).join('');
-    h += `<div class="two"><div class="card pad"><h3>학생별 점수표</h3><table class="t"><thead><tr><th>번호</th><th>이름</th><th class="n">점수</th><th class="n">맞은 수</th><th>틀린 번호</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` +
+    h += `<div class="two"><div class="card pad"><h3>학생별 점수 <span class="muted">번호 순 · 평균 ${sub.length ? fmt(avg) + '점' : '–'}</span></h3><table class="t"><thead><tr><th>번호</th><th>이름</th><th class="n">점수</th><th class="n">맞은 수</th><th>틀린 번호</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` +
       `<div><div class="card pad"><h3>많이 틀린 문항</h3>${lowRows ? `<table class="t"><thead><tr><th>번호</th><th>문항</th><th>영역·난이도</th><th class="n">정답률</th><th>많이 고른 오답</th></tr></thead><tbody>${lowRows}</tbody></table>` : '<div class="empty">아직 낸 학생이 없습니다.</div>'}</div>` +
       `<div class="card pad"><h3>이 회차</h3><p class="muted">${esc(r.name)} · ${r.n}문항 · ${fmt(total)}점 만점 · 연 선생님 ${esc(r.who || '-')}<br>정답 ${r.ans.split('').map(c => NUM[c - 1]).join(' ')}</p></div></div></div>`;
     return h;
   }
-  const ticks = total => { const m = Math.max(50, Math.ceil(total / 10) * 10); const o = []; for (let t = 0; t <= m; t += 10) o.push(t); return o; };
 
   function vStudent(x) {
     if (!x.students.length) return topBar() + empty('이 반에 등록한 학생이 없습니다. 학생이 학생 답안 앱에서 처음 등록하면 여기에 나옵니다.');
     const s = x.students.find(q => q.no === R.sno) || x.students[0];
     R.sno = s.no;
-    const last = q => { for (let k = x.rounds.length - 1; k >= 0; k--) { const a = (x.ans[x.rounds[k].no] || {})[q.no]; if (a) return a; } return null; };
-    const list = x.students.map(q => { const a = last(q); return `<div class="si${q.no === s.no ? ' on' : ''}" data-sno="${q.no}"><span>${q.no}. ${esc(q.name)}</span><b>${a ? fmt(a.score) : '–'}</b></div>`; }).join('');
+    const list = x.students.map(q => `<div class="si${q.no === s.no ? ' on' : ''}" data-sno="${q.no}"><span>${q.no}. ${esc(q.name)}</span></div>`).join('');
     const mine = x.rounds.map(r => ({ r, a: (x.ans[r.no] || {})[s.no] })), done = mine.filter(m => m.a);
-    const sc = done.map(m => m.a.score), avg = sc.length ? sc.reduce((p, q) => p + q, 0) / sc.length : 0;
     // 가장 약한 영역: 이 학생이 답안을 낸 마지막 묶음 기준
     const G = groups(x.rounds, R.grp.s);
     let lastG = null, lastRate = [];
@@ -237,9 +239,7 @@
     let h = topBar(`<b class="sname">${s.no}번 ${esc(s.name)}</b><span class="muted">${x.rounds.length}회차 중 ${done.length}회 제출${s.date ? ' · ' + mdS(s.date) + ' 등록' : ''}</span>`);
     h += `<div class="side2"><div class="card slist">${list}</div><div>`;
     const lastA = done.length ? done[done.length - 1] : null;
-    const firstN = sc.slice(0, R.grp.s.n), lastN = sc.slice(-R.grp.s.n), av = a => a.reduce((p, q) => p + q, 0) / a.length;
-    h += `<div class="tiles">${tile('이번 점수', lastA ? fmt(lastA.a.score) + '점' : '–', lastA ? esc(rn(lastA.r)) : '')}${tile('평균', sc.length ? fmt(avg) + '점' : '–', `${sc.length}회 낸 점수`)}` +
-      `${tile(`처음 ${firstN.length}회 → 최근 ${lastN.length}회 평균`, sc.length >= 2 ? `${fmt(av(firstN))} → ${fmt(av(lastN))}` : '–', sc.length >= 2 ? `${(av(lastN) - av(firstN) >= 0 ? '+' : '') + fmt(av(lastN) - av(firstN))}점 · 묶기 회차 수만큼` : '')}` +
+    h += `<div class="tiles t2">${tile('이번 점수', lastA ? fmt(lastA.a.score) + '점' : '–', lastA ? esc(rn(lastA.r)) : '')}` +
       `${tile('가장 약한 영역', w >= 0 ? AREAS[w] : '–', w >= 0 ? `${lastG.lab} 정답률 ${lastRate[w]}%` : '')}</div>`;
     // 용도(수업·아침 자습)마다 그래프를 따로 그린다(2026-12-15 선생님 요청). 눈금은 같게.
     const ymax = Math.max(50, ...x.rounds.map(r => r.points.reduce((p, q) => p + q, 0)));
