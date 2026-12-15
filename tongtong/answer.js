@@ -221,9 +221,14 @@
   };
   $('#rec-home').onclick = home;
   function renderRecord() {
-    const done = rec.filter(x => x.result);
-    $('#rec-chart').innerHTML = done.length ? lineChart(done) +
-      `<span class="key">${dot(true)}수업</span><span class="key">${dot(false)}아침 자습</span>` : '<div class="empty">아직 낸 회차가 없어요.</div>';
+    // 용도(수업·아침 자습)마다 그래프를 따로 그린다(2026-12-15 선생님 요청). 눈금은 같게.
+    const ymax = Math.max(50, ...rec.filter(x => x.result).map(x => x.result.total));
+    $('#rec-chart').innerHTML = ['수업', '아침 자습'].map(k => {
+      const done = rec.filter(x => x.kind === k && x.result);
+      const avg = done.length ? done.reduce((p, x) => p + x.result.score, 0) / done.length : 0;
+      return `<div class="kh">${kindTag(k)}${done.length ? `<span class="muted">${done.length}회 · 평균 ${fmt(avg)}점</span>` : ''}</div>` +
+        (done.length ? lineChart(done, k, ymax) : `<div class="empty sm">아직 낸 ${k} 회차가 없어요.</div>`);
+    }).join('');
     $('#rec-rows').innerHTML = rec.slice().reverse().map((x, i) => {
       const k = rec.length - 1 - i, res = x.result;
       return `<tr class="click" data-k="${k}"><td>${x.no}</td><td>${mdS(x.date)}</td><td>${kindTag(x.kind)}</td>` +
@@ -239,18 +244,16 @@
       x.key.split('').map((a, i) => `<div class="ac"><b>${i + 1}</b><span>${NUM[+a - 1]}</span></div>`).join('') + '</div>', '닫기');
     toast('아직 내지 않은 회차예요.');
   });
-  const dot = filled => `<svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="${filled ? '#257de0' : '#fff'}" stroke="#257de0" stroke-width="2"/></svg>`;
-  function lineChart(rows) {
-    const W = 520, H = 210, L = 30, R = 36, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
-    const ymax = Math.max(50, ...rows.map(x => x.result.total));
+  function lineChart(rows, kind, ymax) {
+    const W = 520, H = 190, L = 30, R = 36, T = 12, B = 26, iw = W - L - R, ih = H - T - B;
     const X = i => L + (rows.length > 1 ? iw * i / (rows.length - 1) : iw / 2), Y = v => T + ih * (1 - v / ymax);
-    let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="회차별 내 점수 그래프">`;
+    let s = `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${kind} 회차별 내 점수 그래프">`;
     for (let t = 0; t <= ymax; t += 10) s += `<line x1="${L}" x2="${L + iw}" y1="${Y(t)}" y2="${Y(t)}" stroke="${t ? '#e7e7e7' : '#c2c2c2'}"/><text x="${L - 6}" y="${Y(t) + 4}" text-anchor="end" class="tk">${t}</text>`;
     const step = Math.ceil(rows.length / 12);
     rows.forEach((x, i) => { if (i % step === 0 || i === rows.length - 1) s += `<text x="${X(i)}" y="${H - 8}" text-anchor="middle" class="tk">${x.no}</text>`; });
     s += `<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" points="${rows.map((x, i) => X(i) + ',' + Y(x.result.score)).join(' ')}"/>`;
     rows.forEach((x, i) => {
-      s += `<circle cx="${X(i)}" cy="${Y(x.result.score)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(x.result.score)}" r="4.5" fill="${x.kind === '수업' ? '#257de0' : '#fff'}" stroke="#257de0" stroke-width="2"><title>${x.no}회차 ${fmt(x.result.score)}점</title></circle>`;
+      s += `<circle cx="${X(i)}" cy="${Y(x.result.score)}" r="6" fill="#fff"/><circle cx="${X(i)}" cy="${Y(x.result.score)}" r="4.5" fill="#257de0" stroke="#257de0" stroke-width="2"><title>${x.no}회차 ${fmt(x.result.score)}점</title></circle>`;
     });
     const l = rows[rows.length - 1];
     s += `<text x="${X(rows.length - 1) + 9}" y="${Y(l.result.score) + 4}" class="vl">${fmt(l.result.score)}</text></svg>`;

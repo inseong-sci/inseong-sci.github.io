@@ -62,6 +62,8 @@ label input, label select { display: block; width: 100%; margin-top: 4px; font-s
 .chart { display: block; width: 100%; height: auto; overflow: visible; }
 .chart .tk { font: 400 11px 'TT Sans', sans-serif; fill: var(--sub); }
 .chart .vl { font: 700 12px 'TT Sans', sans-serif; fill: var(--ink); }
+.kh { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; }
+.empty.sm { padding: 12px 8px; font-size: 13px; }
 .key { display: inline-flex; align-items: center; gap: 4px; margin-right: 12px; font-size: 12px; color: var(--sub); }
 table.t { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
 table.t th { text-align: left; font-weight: 400; color: var(--sub); font-size: 12px; border-bottom: 1px solid var(--line); padding: 6px 4px; }

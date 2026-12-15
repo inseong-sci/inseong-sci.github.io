@@ -232,9 +232,15 @@
     h += `<div class="tiles">${tile('이번 점수', lastA ? fmt(lastA.a.score) + '점' : '–', lastA ? `${lastA.r.no}회차 ${esc(lastA.r.kind)}` : '')}${tile('평균', sc.length ? fmt(avg) + '점' : '–', `${sc.length}회 낸 점수`)}` +
       `${tile(`처음 ${firstN.length}회 → 최근 ${lastN.length}회 평균`, sc.length >= 2 ? `${fmt(av(firstN))} → ${fmt(av(lastN))}` : '–', sc.length >= 2 ? `${(av(lastN) - av(firstN) >= 0 ? '+' : '') + fmt(av(lastN) - av(firstN))}점 · 묶기 회차 수만큼` : '')}` +
       `${tile('가장 약한 영역', w >= 0 ? AREAS[w] : '–', w >= 0 ? `${lastG.lab} 정답률 ${lastRate[w]}%` : '')}</div>`;
-    const pts = mine.map(m => ({ lab: String(m.r.no), v: m.a ? m.a.score : null, filled: m.r.kind === '수업', tip: `${m.a ? fmt(m.a.score) + '점' : '미제출'} · ${m.r.no}회차 ${mdS(m.r.date)} ${m.r.kind}` }));
+    // 용도(수업·아침 자습)마다 그래프를 따로 그린다(2026-12-15 선생님 요청). 눈금은 같게.
     const ymax = Math.max(50, ...x.rounds.map(r => r.points.reduce((p, q) => p + q, 0)));
-    h += `<div class="card pad"><h3>회차별 점수 <span class="muted">${fmt(ymax)}점 만점 · 학생 앱에도 같은 그래프가 보임</span></h3>${x.rounds.length ? lineChart(pts, 900, 240, ymax) + keyMarks() : '<div class="empty">아직 회차가 없습니다.</div>'}</div>`;
+    const kindChart = k => {
+      const mk = mine.filter(m => m.r.kind === k), dk = mk.filter(m => m.a);
+      const pts = mk.map(m => ({ lab: String(m.r.no), v: m.a ? m.a.score : null, filled: true, tip: `${m.a ? fmt(m.a.score) + '점' : '미제출'} · ${m.r.no}회차 ${mdS(m.r.date)} ${m.r.kind}` }));
+      return `<div class="kh">${kindTag(k)}<span class="muted">${mk.length}회차 중 ${dk.length}회 제출${dk.length ? ' · 평균 ' + fmt(dk.reduce((p, m) => p + m.a.score, 0) / dk.length) + '점' : ''}</span></div>` +
+        (mk.length ? lineChart(pts, 900, 200, ymax) : `<div class="empty sm">아직 ${k} 회차가 없습니다.</div>`);
+    };
+    h += `<div class="card pad"><h3>회차별 점수 <span class="muted">용도별로 따로 · ${fmt(ymax)}점 만점 · 학생 앱에도 같은 그래프가 보임</span></h3>${x.rounds.length ? ['수업', '아침 자습'].map(kindChart).join('') : '<div class="empty">아직 회차가 없습니다.</div>'}</div>`;
     h += `<div class="card pad"><h3>영역별 정답률 <span class="muted">묶는 방법을 고르면 표가 바로 바뀝니다 · 학생에게는 안 보임</span></h3>${grpHtml('s')}`;
     if (G.length) h += `<table class="t heat"><thead><tr><th>영역</th>${G.map(g => `<th>${esc(g.lab)}<div class="gs">${esc(g.sub)}</div></th>`).join('')}</tr></thead><tbody>` +
       AREAS.map((A, a) => `<tr><th>${A}</th>${G.map(g => cell(rate(x, s.no, g.rs, a), `${SHORT[A]} ${g.lab}`)).join('')}</tr>`).join('') + '</tbody></table>' + legend();
@@ -250,7 +256,6 @@
     h += `<div class="card pad"><h3>회차별 기록</h3><table class="t"><thead><tr><th>회차</th><th>날짜</th><th>용도</th><th class="n">점수</th><th class="n">맞은 수</th><th>틀린 번호</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     return h + '</div></div>';
   }
-  const keyMarks = () => ['수업', '아침 자습'].map((k, i) => `<span class="key"><svg width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="${i ? '#fff' : SER}" stroke="${SER}" stroke-width="2"/></svg>${k}</span>`).join('');
 
   function vArea(x) {
     if (!x.rounds.length) return topBar() + empty('아직 이 반에 연 회차가 없습니다.');
