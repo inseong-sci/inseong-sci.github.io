@@ -1,6 +1,7 @@
 /* 통통 시연 모드(2026-12-15 선생님 요청: 다른 선생님들께 결과 화면을 보여 드리기).
-   demo.html(교사 결과 화면)·demo-answer.html(학생 답안 앱)에서만 불린다(화면_만들기.py가 index.html·answer.html에 이 파일을 끼워 만듦).
-   - 자료는 demo-data.js의 가상 학생·회차뿐. 데이터 창구에 아무것도 보내지 않는다.
+   demo.html(교사 화면)·demo-answer.html(학생 답안 앱)에서만 불린다(화면_만들기.py가 index.html·answer.html에 이 파일을 끼워 만듦).
+   - 자료는 demo-data.js의 가상 문항·학생·회차뿐. 데이터 창구에 아무것도 보내지 않는다.
+   - 시험지 만들기도 가상 문항으로 돈다(2026-12-15 선생님 요청). 문항 내용은 '자리' 글이고, 회차로 열면 회차 결과에 새 회차가 생긴다.
    - 이 브라우저에도 남기지 않는다(진짜 화면의 기억과 섞이지 않게 기억 칸을 메모리로 바꿈). 새로 고치면 처음으로 돌아간다. */
 (function () {
   'use strict';
@@ -14,7 +15,23 @@
   };
   if (student) store.setItem('tta_me', JSON.stringify(D.me));
   else store.setItem('tt_rc', 'demo');
-  const T = JSON.parse(JSON.stringify(D.teacher)), S = JSON.parse(JSON.stringify(D.student));
+  const T = JSON.parse(JSON.stringify(D.teacher)), S = JSON.parse(JSON.stringify(D.student)), V = JSON.parse(JSON.stringify(D.version));
+  const two = n => String(n).padStart(2, '0');
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; };
+  const stamp = () => { const d = new Date(); return `${today()} ${two(d.getHours())}:${two(d.getMinutes())}`; };
+
+  // 회차로 열기: 데이터 창구 openRound_와 같은 모양으로 회차 결과 자료에 넣는다(학생은 아직 아무도 안 낸 상태)
+  function openRound(p) {
+    const n = (p.ids || []).length, bans = (p.bans || []).map(Number).filter(b => b >= 1);
+    if (!n || !bans.length) return { ok: false, error: 'input' };
+    const no = T.rounds.reduce((m, r) => Math.max(m, r.no), 0) + 1, kind = p.kind === '아침 자습' ? '아침 자습' : '수업';
+    const name = String(p.name || '').trim().slice(0, 40) || `${no}회차 ${kind}`;
+    T.rounds.push({ no, date: today(), kind, bans, name, n, ids: p.ids, ans: p.ans.join(''), points: p.points, areas: p.areas, levels: p.levels,
+      titles: p.titles || [], opened: stamp(), closed: '', status: '열림', who: p.who || '' });
+    bans.forEach(b => { if (!T.bans.includes(b)) T.bans.push(b); });
+    T.bans.sort((a, b) => a - b);
+    return { ok: true, no, name };
+  }
 
   // 데이터 창구 grade_·brief_와 같은 채점(학생이 시연에서 직접 내 볼 때)
   function submit(p) {
@@ -37,6 +54,10 @@
   async function api(p) {
     await new Promise(res => setTimeout(res, 300));     // 진짜처럼 잠깐 기다림
     switch (p.a) {
+      case 'version': return V;
+      case 'bank': return Object.assign({ ok: true }, D.bank);
+      case 'saveSet': return { ok: true };               // 화면이 저장한 세트를 스스로 목록에 넣는다
+      case 'openRound': return openRound(p);
       case 'results': return T;                          // 같은 묶음을 돌려줘야 화면에서 고친 것(회차 닫기·메모 등)이 남는다
       case 'closeRound': case 'resetAnswer': case 'roster': case 'memo': return { ok: true };
       case 'sRecord': return S;
@@ -51,13 +72,13 @@
 .demo-bar b{color:#3d2e00}.demo-bar a,.demo-bar button{font:inherit;font-weight:700;color:#1757ac;background:#fff;border:1px solid #c9d8ee;border-radius:6px;padding:3px 10px;cursor:pointer;text-decoration:none}
 .demo-qr{position:fixed;inset:0;background:rgba(20,24,32,.45);display:flex;align-items:center;justify-content:center;z-index:200}
 .demo-qr>div{background:#fff;border-radius:12px;padding:20px 24px;text-align:center;max-width:320px}.demo-qr img{width:220px;height:220px;display:block;margin:10px auto}
-#views [data-v=make],#news,#logout,#out{display:none!important}`;
+#logout,#out{display:none!important}`;
   document.addEventListener('DOMContentLoaded', () => {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const bar = document.createElement('div'); bar.className = 'demo-bar';
     bar.innerHTML = student
       ? `<span><b>시연 화면</b> · 가상 학생 <b>${D.me.ban}반 ${D.me.no}번 ${D.me.name}</b>으로 들어와 있어요. 답을 내 봐도 저장되지 않고, 새로 고치면 처음으로 돌아가요.</span>`
-      : `<span><b>시연 화면</b> · 가상 학생 ${T.students.length}명(${T.bans.join('·')}반), 회차 ${T.rounds.length}개(수업 ${T.rounds.filter(r => r.kind === '수업').length} · 아침 자습 ${T.rounds.filter(r => r.kind !== '수업').length})입니다. 눌러 봐도 저장되지 않고, 새로 고치면 처음으로 돌아갑니다.</span>` +
+      : `<span><b>시연 화면</b> · 가상 문항 ${D.bank.items.length}개(내용은 '자리' 글), 가상 학생 ${T.students.length}명(${T.bans.join('·')}반), 회차 ${T.rounds.length}개입니다. 눌러 봐도 저장되지 않고, 새로 고치면 처음으로 돌아갑니다.</span>` +
         `<button type="button" id="demo-qr-btn">📱 학생 화면 시연 (QR)</button>`;
     document.body.insertBefore(bar, document.body.firstChild);
     const qb = document.getElementById('demo-qr-btn');

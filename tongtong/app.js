@@ -51,7 +51,7 @@
     }
   }
 
-  const idb = {
+  const idb = window.DEMO ? { get: async () => null, set: async () => {}, del: async () => {} } : {   // 시연 화면은 진짜 문항 보관함을 건드리지 않는다
     open() {
       return new Promise((res, rej) => {
         const r = indexedDB.open('tongtong', 1);
@@ -140,7 +140,7 @@
     st.newIds = new Set();
     st.updates.forEach(u => { if (now - Date.parse(u.date) < 31 * 864e5) (u.newIds || []).forEach(id => st.newIds.add(id)); });
     st.pool.forEach(q => { q.isNew = st.newIds.has(q.id); });
-    $('#who').textContent = `인성고 통합과학${st.who ? ' · ' + st.who + ' 선생님' : ''} · 문항은행 ${st.pool.length}문항`;
+    $('#who').textContent = window.DEMO ? `인성고 통합과학 · 시연 화면(가상 문항 ${st.pool.length}개)` : `인성고 통합과학${st.who ? ' · ' + st.who + ' 선생님' : ''} · 문항은행 ${st.pool.length}문항`;
     $('#logout').hidden = !!CFG.local;
     $('#views').hidden = false;
     renderNews(); renderAreas(); renderLevels();
@@ -549,12 +549,8 @@
   window.TTAPP = { api, st, toast, busy, dialog, showView };
 
   // ---------- 시작 ----------
-  if (window.DEMO) {                // 시연 화면: 문항은행 없이 결과 화면만(시험지 만들기는 숨김)
-    st.code = 'demo'; st.who = '시연';
-    $('#who').textContent = '인성고 통합과학 · 시연 화면(가상 학생)';
-    $('#views').hidden = false;
-    document.addEventListener('DOMContentLoaded', () => showView('result'));   // res.js가 이 파일 뒤에 불리므로 다 불린 뒤에
-  } else if (CFG.local) { st.code = 'local'; load(); }
+  if (window.DEMO) { st.code = 'demo'; st.who = ''; load(); }   // 시연 화면: 가상 문항으로 시험지 만들기부터(web/demo.js)
+  else if (CFG.local) { st.code = 'local'; load(); }
   else if (st.code) load();
   else showLogin();
 
