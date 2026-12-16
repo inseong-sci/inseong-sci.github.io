@@ -440,7 +440,7 @@
   $('#reorder').onclick = () => typeset(true);
 
   // ---------- 저장·인쇄 ----------
-  $('#save').onclick = () => {
+  function openSave(after) {   // after: 저장한 뒤 바로 인쇄할 쪽('q'·'e', 인쇄 전 확인에서 옴)
     const d = new Date(); const def = `통통 ${st.items.length}문항 ${d.getMonth() + 1}월 ${d.getDate()}일`;
     dialog(`<h2>세트 저장</h2><p class="muted">우리 학교 세트 기록에 남습니다. 다음에 '이미 쓴 문항은 뒤로'로 뽑을 때 이 문항들은 덜 나오고, '📂 저장한 세트'에서 같은 시험지를 다시 열 수 있습니다.</p>` +
       `<label>세트 이름<input id="setname" value="${esc(def)}" maxlength="40"></label><div><button class="btn pri" id="setsave">저장</button></div>`);
@@ -454,10 +454,12 @@
         st.items.forEach(q => { st.usage[q.id] = (st.usage[q.id] || 0) + 1; });
         st.sets.unshift({ date: new Date().toISOString().slice(0, 10), name, who: st.who, n: st.items.length, ids: st.items.map(q => q.id) });
         $('#dlg').hidden = true; renderList(); toast('세트를 저장했습니다.');
+        if (after) doPrint(after);
       } catch (e) { toast('저장하지 못했습니다: ' + e.message, 6000); }
       busy(false);
     };
-  };
+  }
+  $('#save').onclick = () => openSave();
 
   $('#sets').onclick = () => {
     if (!st.sets.length) return dialog('<h2>저장한 세트</h2><p class="muted">아직 저장한 세트가 없습니다. 시험지를 뽑은 뒤 💾 세트 저장을 누르면 여기에 모입니다.</p>');
@@ -489,8 +491,22 @@
     f.contentWindow.focus();
     f.contentWindow.print();
   }
-  $('#print-q').onclick = () => doPrint('q');
-  $('#print-e').onclick = () => doPrint('e');
+  // 인쇄 전 확인(2026-12-16 선생님 요청): 같은 날 다음 시험지에서 이 문항이 빠지려면 세트 저장·회차로 열기로 기록돼 있어야 한다.
+  // 기록이 없는 시험지를 인쇄하려 하면 알려 준다. '그냥 인쇄'를 고른 시험지는 다시 묻지 않는다(문제지 → 해설 인쇄).
+  const idKey = items => items.map(q => q.id).sort().join(',');
+  const recorded = () => { const k = idKey(st.items); return st.sets.some(s => Array.isArray(s.ids) && s.ids.slice().sort().join(',') === k); };
+  let printOk = '';
+  function printCheck(k) {
+    if (!st.items.length || recorded() || printOk === idKey(st.items)) return doPrint(k);
+    dialog(`<h2>아직 기록하지 않은 시험지예요</h2><p>이 시험지는 <b>💾 세트 저장</b>이나 <b>📤 회차로 열기</b>를 하지 않았습니다. 인쇄만 하면 오늘 다음 시험지(예: 아침 자습 → 수업)를 뽑을 때 ` +
+      `이 문항들이 <b>빠지지 않아 겹칠 수 있습니다</b>.</p><p class="muted">학생 앱으로 답을 받으려면 회차로 열기(세트 기록에도 함께 남음), 종이로만 풀면 세트 저장을 해 두세요.</p>` +
+      `<div class="row"><button class="btn" id="pc-just">그냥 인쇄</button><span class="sp"></span><button class="btn" id="pc-round">📤 회차로 열기</button><button class="btn pri" id="pc-save">💾 저장하고 인쇄</button></div>`);
+    $('#pc-just').onclick = () => { printOk = idKey(st.items); $('#dlg').hidden = true; doPrint(k); };
+    $('#pc-round').onclick = () => { $('#dlg').hidden = true; $('#open-round').onclick(); };
+    $('#pc-save').onclick = () => openSave(k);
+  }
+  $('#print-q').onclick = () => printCheck('q');
+  $('#print-e').onclick = () => printCheck('e');
 
   // ---------- 회차로 열기(학생 답안 앱, 2026-12-14) ----------
   const BANS = Array.from({ length: 9 }, (_, i) => i + 1);  // 우리 학교 3학년은 9반까지(2026-12-15 선생님)
