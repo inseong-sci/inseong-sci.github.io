@@ -13,6 +13,10 @@
   const md = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}월 ${+m[3]}일` : (d || ''); };
   const mdS = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}/${+m[3]}` : (d || ''); };
   const kindTag = k => `<span class="tag${k === '수업' ? '' : ' m'}">${esc(k)}</span>`;
+  // 과목 이름(2026-12-16 선생님 요청). 과목이 적히지 않은 회차는 통합과학
+  const subjOf = r => r.subject || '통합과학';
+  const subjTag = r => `<span class="stag${subjOf(r) === '통합사회' ? ' soc' : ''}">${esc(subjOf(r))}</span>`;
+  const IC = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const fmt = x => String(+(+x).toFixed(1));
   // 회차 이름: 선생님이 회차를 열 때 넣은 이름(비우면 '7회차 수업'). 옛 데이터 창구처럼 이름이 없으면 번호로.
   const rn = r => r.name || `${r.no}회차`;
@@ -134,7 +138,7 @@
       if (r.name && r.name !== me.name) { me.name = r.name; localStorage.setItem('tta_me', JSON.stringify(me)); }
       rec = r.rounds || [];
       renderHome();
-    } catch (x) { toast('인터넷 연결을 확인하고 ↻ 새로 고침을 눌러 주세요.', 5000); show('v-home'); }
+    } catch (x) { toast('인터넷 연결을 확인하고 새로 고침을 눌러 주세요.', 5000); show('v-home'); }
     finally { busy(false); }
   }
   function renderHome() {
@@ -142,12 +146,12 @@
     ended = rec.filter(x => x.closed).reverse();
     $('#opens').innerHTML = opens.length ? opens.map((o, i) => {
       const d = o.result;
-      return `<div class="rc">${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)} · ${o.n}문항` +
+      return `<div class="rc">${subjTag(o)} ${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)} · ${o.n}문항` +
         (d ? `<div style="margin-top:6px">✓ 냈어요 · <b>${fmt(d.score)}</b> / ${fmt(d.total)}점 · ${d.correct}문항 맞음</div><button class="btn" data-see="${i}">결과 보기</button>`
           : `<button class="btn pri" data-go="${i}">답 내기</button>`) + '</div>';
     }).join('') : '<div class="empty sm">지금 열린 회차가 없어요. 선생님이 회차를 열면 여기에 떠요.</div>';
     const shown = endedAll ? ended : ended.slice(0, END_N);
-    $('#ended').innerHTML = ended.length ? shown.map((x, i) => `<button class="er" data-end="${i}">${kindTag(x.kind)}<span class="nm"><b>${esc(rn(x))}</b> <span class="muted">${mdS(x.date)}</span></span>` +
+    $('#ended').innerHTML = ended.length ? shown.map((x, i) => `<button class="er" data-end="${i}">${kindTag(x.kind)}<span class="nm"><b>${esc(rn(x))}</b> <span class="muted"><span class="sj${subjOf(x) === '통합사회' ? ' soc' : ''}">${esc(subjOf(x))}</span> ${mdS(x.date)}</span></span>` +
       (x.result ? `<span class="sc"><b>${fmt(x.result.score)}</b><span class="muted"> / ${fmt(x.result.total)}점</span></span>` : '<span class="muted">미제출</span>') + '<span class="go">정답 ›</span></button>').join('') +
       (ended.length > shown.length ? `<button class="link c" id="end-more">지난 회차 ${ended.length - shown.length}개 더 보기</button>` : '')
       : '<div class="empty sm">아직 끝난 회차가 없어요. 선생님이 회차를 닫으면 여기서 정답을 볼 수 있어요.</div>';
@@ -175,7 +179,7 @@
     cur = o;
     try { picks = JSON.parse(localStorage.getItem(draftKey(o)) || 'null'); } catch (e) { picks = null; }
     if (!Array.isArray(picks) || picks.length !== o.n) picks = Array(o.n).fill(0);
-    $('#ans-head').innerHTML = `<div>${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)}</div><div class="muted">${o.n}문항 · 종이 시험지에서 푼 답을 눌러 주세요. 다시 누르면 지워져요.</div>`;
+    $('#ans-head').innerHTML = `<div>${subjTag(o)} ${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)}</div><div class="muted">${o.n}문항 · 종이 시험지에서 푼 답을 눌러 주세요. 다시 누르면 지워져요.</div>`;
     tmLoad(o); tmPaint();
     $('#omr').innerHTML = picks.map((p, i) => `<div class="orow" data-q="${i}"><b>${i + 1}</b>` +
       [1, 2, 3, 4, 5].map(c => `<button class="ob" data-c="${c}" aria-label="${i + 1}번 ${c}번 답">${NUM[c - 1]}</button>`).join('') + '</div>').join('');
@@ -213,14 +217,14 @@
   function tmPaint() {
     if (!cur || !tm) return;
     const left = tmLeft(), run = !!tm.end, fresh = !run && tm.left === tm.dur, min = tm.dur / 60000;
-    if (run && left <= 5 * 60000 && left > 0 && !tm.a5) { tm.a5 = 1; tmSave(); toast('⏱ 5분 남았어요.', 4000); if (navigator.vibrate) navigator.vibrate(200); }
-    if (run && left <= 0 && !tm.a0) { tm.a0 = 1; tmSave(); toast('⏱ 시간이 끝났어요. 답을 다 눌렀으면 제출해 주세요.', 6000); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+    if (run && left <= 5 * 60000 && left > 0 && !tm.a5) { tm.a5 = 1; tmSave(); toast('5분 남았어요.', 4000); if (navigator.vibrate) navigator.vibrate(200); }
+    if (run && left <= 0 && !tm.a0) { tm.a0 = 1; tmSave(); toast('시간이 끝났어요. 답을 다 눌렀으면 제출해 주세요.', 6000); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
     const el = $('#tmr');
     el.className = 'tmr' + (run && left <= 0 ? ' over' : run && left <= 5 * 60000 ? ' warn' : '');
     const note = fresh ? `타이머 ${min}분<br>수능 탐구 시간(${cur.n}문항)` : !run ? '멈춤' : left > 0 ? `남은 시간 · ${min}분 중` : `${mmss(left)} 지났어요<br>제출은 할 수 있어요`;
-    const btns = fresh ? '<button class="btn pri" data-t="go">▶ 시작</button>'
-      : !run ? '<button class="btn" data-t="reset">처음으로</button><button class="btn pri" data-t="go">▶ 계속</button>'
-      : left > 0 ? '<button class="btn" data-t="pause">⏸ 멈춤</button>' : '<button class="btn" data-t="reset">끄기</button>';
+    const btns = fresh ? `<button class="btn pri" data-t="go">${IC('play')}시작</button>`
+      : !run ? `<button class="btn" data-t="reset">처음으로</button><button class="btn pri" data-t="go">${IC('play')}계속</button>`
+      : left > 0 ? `<button class="btn" data-t="pause">${IC('pause')}멈춤</button>` : '<button class="btn" data-t="reset">끄기</button>';
     const html = `<span class="tt">${run && left <= 0 ? '시간 끝' : mmss(left)}</span><span class="tl">${note}</span>${btns}`;
     if (el.innerHTML !== html) el.innerHTML = html;
   }
@@ -259,7 +263,7 @@
   // ---------- 결과 ----------
   function showResult(o, res, closed) {
     $('#res-head').className = 'open' + (closed ? ' done' : '');
-    $('#res-head').innerHTML = `<div>${kindTag(o.kind)} <b>${esc(rn(o))}</b> ${closed ? '· 선생님이 닫음 · 정답 공개' : '제출 완료'}</div><div class="muted">${md(o.date)}${res.time ? ' · 낸 시각 ' + esc(res.time.slice(11)) : ''}</div>`;
+    $('#res-head').innerHTML = `<div>${subjTag(o)} ${kindTag(o.kind)} <b>${esc(rn(o))}</b> ${closed ? '· 선생님이 닫음 · 정답 공개' : '제출 완료'}</div><div class="muted">${md(o.date)}${res.time ? ' · 낸 시각 ' + esc(res.time.slice(11)) : ''}</div>`;
     $('#res-score').textContent = fmt(res.score);
     $('#res-total').textContent = `/ ${fmt(res.total)}점`;
     $('#res-n').innerHTML = `${res.n}문항 중 <b>${res.correct}문항</b> 맞았어요`;

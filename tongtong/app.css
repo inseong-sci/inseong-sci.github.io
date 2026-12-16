@@ -269,3 +269,97 @@ ul.memos li { border-top: 1px solid #eef0f4; padding: 8px 0; font-size: 13px; }
   .slist { position: static; max-height: 220px; }
   .views button { padding: 17px 7px 14px; font-size: 13px; }
 }
+/* ================= 디자인 다듬기(2026-12-16 선생님 요청: "색감·표·마감·디자인") =================
+   짙은 남색 머리 줄 + 따뜻한 종이색 바탕, 코발트(통합과학)·초록(통합사회)·호박색(강조) 세 가지 색만,
+   그림 문자 대신 선 아이콘(index.html 맨 위 묶음), 주 단추는 먹색, 표는 줄을 가늘게·숫자는 고른 폭. */
+:root { --blue: #2a4fd0; --blue2: #eaeffd; --line: #e3dfd6; --line2: #efece6; --ink: #171c28; --sub: #5d6370; --mute: #8a8f99;
+        --bg: #f5f3ee; --head: #151b2a; --amber: #ffb547; --teal: #12805c; --teal2: #e4f3ec; --sh: 0 1px 2px rgba(40, 30, 10, .05); }
+body { background: var(--bg); -webkit-font-smoothing: antialiased; }
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+/* 머리 줄 */
+.top { background: var(--head); border-bottom: 0; color: #fff; }
+.top h1 { color: #fff; letter-spacing: -0.2px; }
+.logo { display: inline-flex; align-items: center; gap: 6px; background: none; border-radius: 0; padding: 0; font-size: 17px; font-weight: 900; letter-spacing: -0.6px; color: #fff; }
+.logo .mk { width: 26px; height: 18px; } .mk circle:first-child { fill: #6f8cff; } .mk circle:last-child { fill: var(--amber); opacity: .92; }
+.top .who { color: #a9b0bd; } .top .link { color: #c9cfda; }
+.views button { color: #a9b0bd; } .views button:hover { color: #fff; }
+.views button.on { color: #fff; border-color: #7d9bff; }
+.top.soc .views button.on { color: #fff; border-color: #4fd1a1; } .top.soc .views button:hover { color: #fff; }
+.top.sci { box-shadow: inset 0 3px 0 #6f8cff; } .top.soc { box-shadow: inset 0 3px 0 #3cc495; }
+.homebtn { display: inline-flex; align-items: center; gap: 5px; background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .2); color: #fff; }
+.homebtn:hover { background: rgba(255, 255, 255, .16); border-color: rgba(255, 255, 255, .34); }
+.homebtn .ic { width: 15px; height: 15px; }
+.subj.sci { background: rgba(111, 140, 255, .2); color: #c6d2ff; } .subj.soc { background: rgba(60, 196, 149, .18); color: #a8ecd1; }
+.news { display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 181, 71, .12); border-color: rgba(255, 181, 71, .4); color: #ffd58a; }
+.news b { color: #ffe2a8; } .news .ic { width: 15px; height: 15px; }
+/* 단추 */
+.btn { border-color: var(--line); font-weight: 500; box-shadow: 0 1px 0 rgba(40, 30, 10, .04); transition: background .12s, border-color .12s; }
+.btn:hover:not(:disabled) { border-color: #cdc6b8; background: #fbfaf7; }
+.btn.pri { background: var(--ink); border-color: var(--ink); color: #fff; font-weight: 700; }
+.btn.pri:hover:not(:disabled) { background: #2b3243; border-color: #2b3243; }
+.btn.dang:hover:not(:disabled) { background: #fdecea; border-color: #e7b3ad; }
+.btn.big { padding: 11px 18px; }
+.sw { color: var(--ink); border-color: var(--line); } .sw:hover { border-color: var(--ink); }
+.step button:hover { border-color: var(--ink); color: var(--ink); }
+.tabs button { display: inline-flex; align-items: center; gap: 6px; } .tabs button .ic { width: 15px; height: 15px; }
+.tabs button.on { color: var(--ink); border-color: var(--ink); }
+.side .open { gap: 6px; } .wrap.pv .side .open { color: var(--ink); }
+/* 판·표 */
+.card { border-color: var(--line); border-radius: 10px; box-shadow: var(--sh); }
+.tile { border-color: var(--line); border-radius: 10px; box-shadow: var(--sh); }
+.tile .tl { font-weight: 700; color: var(--mute); letter-spacing: .2px; }
+.tile .tv { font-weight: 900; letter-spacing: -0.6px; }
+.tbl { border-color: var(--line); border-radius: 8px; background: #fff; }
+th { background: #faf9f6; color: var(--mute); font-size: 12px; letter-spacing: .2px; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+td { padding: 8px 10px; border-bottom: 1px solid var(--line2); font-variant-numeric: tabular-nums; }
+tbody tr:hover > td { background: #fcfbf8; }
+.heat td.hc { border-color: #fff; }
+.rwrap h2, .rwrap h3, .side h2, .main h2 { letter-spacing: -0.2px; }
+.sel, .hrow input, .dlg input, .gate input, .grp .gn { border-color: var(--line); }
+.sel:focus, .dlg input:focus, .gate input:focus, .hrow input:focus { outline: 2px solid rgba(42, 79, 208, .25); border-color: var(--blue); }
+.chip { background: #f0ede7; color: var(--sub); } .chip.su { background: var(--blue2); color: var(--blue); } .chip.oc { background: var(--teal2); color: var(--teal); } .chip.gy { background: #f4ecf8; color: #7a3a99; }
+.ktag { border-radius: 6px; } .ktag.m { background: #efece6; color: #57544c; }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22a05b; margin-right: 6px; box-shadow: 0 0 0 3px rgba(34, 160, 91, .16); vertical-align: 1px; }
+.paper, .frames iframe { background: #e6e3dc; }
+.mini { border-color: var(--line); } .mini li:hover, .si:hover { background: #f6f4ef; }
+.modal { background: rgba(21, 27, 42, .5); }
+.dlg { border-radius: 12px; }
+.toast { background: var(--head); border-radius: 8px; }
+.busy > div { border-color: var(--line); }
+.fmt label { border-width: 1px; } .fmt input:checked + label { box-shadow: inset 0 0 0 1px var(--blue); }
+/* 대문 */
+.hub h2 { font-size: 28px; font-weight: 900; letter-spacing: -0.8px; }
+.hcard { padding: 0; border-radius: 14px; box-shadow: var(--sh); }
+.hcard::before { display: none; }
+.hcard:hover { box-shadow: 0 10px 28px rgba(40, 30, 10, .10); }
+.hart { height: 150px; overflow: hidden; border-bottom: 1px solid var(--line2); }
+.hart svg { display: block; width: 100%; height: 100%; transition: transform .35s ease; }
+.hcard:hover .hart svg { transform: scale(1.035); }
+.hbody { padding: 20px 26px 24px; display: flex; flex-direction: column; flex: 1; }
+.hcard .hd { align-items: baseline; gap: 10px; margin-bottom: 14px; }
+.hcard h3 { font-size: 24px; font-weight: 900; letter-spacing: -0.6px; }
+.hstat .k { color: var(--mute); }
+.hpill.new { background: #fff3dc; border-color: #f3d39a; color: #8a5a00; } .hpill.wait { background: #efece6; }
+.hgo { gap: 8px; } .hgo .arw { transition: transform .2s; } .hcard:hover .hgo .arw { transform: translateX(3px); }
+.ghost { border: 1px dashed #cfc8ba; color: #9b968b; background: transparent; border-radius: 10px; }
+.socempty .art { width: 360px; max-width: 100%; height: 112px; border-radius: 14px; overflow: hidden; margin: 0 auto 22px; }
+.socempty .art svg { display: block; width: 100%; height: 100%; }
+.socempty > .card > div { width: 100%; max-width: 600px; min-width: 0; }
+.socempty .go a { display: inline-flex; align-items: center; gap: 6px; }
+/* 폰(2026-12-16 선생님 질문 "모바일 버전으로도"): 머리 줄을 두 줄로, 메뉴는 옆으로 밀어 보기 */
+@media (max-width: 760px) {
+  .top { height: auto; min-height: 52px; flex-wrap: wrap; padding: 8px 12px 0; gap: 8px; }
+  .top:not(.sci):not(.soc) { padding-bottom: 8px; }
+  .top .who { display: none; }
+  .views { order: 9; flex: 1 0 100%; margin: 0 -12px; padding: 0 4px; overflow-x: auto; scrollbar-width: none; }
+  .views::-webkit-scrollbar { display: none; }
+  .views button { padding: 9px 10px 10px; font-size: 13.5px; }
+  .wrap { padding: 12px; gap: 12px; }
+  .rwrap { height: auto; overflow: visible; padding: 12px 12px 40px; }
+  .hub { padding: 22px 14px 30px; } .hart { height: 120px; } .hbody { padding: 16px 18px 20px; }
+  .foot .btn.big { flex: 1 1 auto; justify-content: center; }
+  .two, .two.r, .side2 { grid-template-columns: minmax(0, 1fr); }
+  .rwrap .card.pad { overflow-x: auto; padding: 14px 12px; }   /* 넓은 표는 판 안에서 옆으로 밀어 봄 */
+  th, td { padding-left: 6px; padding-right: 6px; }
+  .socempty { padding: 12px; } .socempty > .card { padding: 24px 16px; min-height: auto; }
+}

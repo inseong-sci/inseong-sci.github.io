@@ -11,6 +11,7 @@
   const RAMP = ['#ffffff', '#cce3fd', '#9dc8f7', '#6aabf1', '#338ced', '#2370cd', '#1757ac', '#0e3d7e'];   // 진할수록 많이 틀림
   const SER = '#257de0', GRID = '#e7e7e7', BASE = '#c2c2c2', SUB = '#5d6675';
   const T = () => window.TTAPP;
+  const IC = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const fmt = x => String(+(+x).toFixed(1));
   // 회차 이름: 선생님이 회차를 열 때 넣은 이름(비우면 '7회차 수업'). 화면에는 번호 대신 이 이름을 쓴다(2026-12-15 선생님 요청)
@@ -105,7 +106,7 @@
     });
   }
   function heat(v) {
-    if (v == null) return ['#f4f6f9', SUB];
+    if (v == null) return ['#f3f1ec', SUB];
     const k = v >= 90 ? 0 : v >= 80 ? 1 : v >= 70 ? 2 : v >= 60 ? 3 : v >= 50 ? 4 : v >= 40 ? 5 : v >= 30 ? 6 : 7;
     return [RAMP[k], k >= 4 ? '#fff' : '#1b1f27'];
   }
@@ -164,7 +165,7 @@
   function topBar(extra) {
     const bans = R.data.bans;
     return `<div class="rbar"><select class="sel" id="r-ban">${bans.length ? bans.map(b => `<option value="${b}"${b === R.ban ? ' selected' : ''}>${b}반</option>`).join('') : '<option>반 없음</option>'}</select>` +
-      `${extra || ''}<span class="sp"></span><button class="btn" id="r-reload" title="학생들이 새로 낸 답안까지 다시 불러오기">↻ 새로 고침</button></div>`;
+      `${extra || ''}<span class="sp"></span><button class="btn" id="r-reload" title="학생들이 새로 낸 답안까지 다시 불러오기">${IC('refresh')}새로 고침</button></div>`;
   }
   function render() {
     if (R.shown !== R.view) { R.shown = R.view; $('#rv').scrollTop = 0; }
@@ -176,14 +177,14 @@
 
   function vResult(x) {
     if (!x.rounds.length && T().st.subj === 'soc') return topBar() + empty('아직 이 반에 연 통합사회 회차가 없습니다. 통합사회 문항이 들어오면 <b>시험지 만들기</b>에서 회차를 열 수 있습니다.');
-    if (!x.rounds.length) return topBar() + empty('아직 이 반에 연 회차가 없습니다. <b>시험지 만들기</b>에서 문제지를 뽑은 뒤 <b>📤 회차로 열기</b>를 누르세요.');
+    if (!x.rounds.length) return topBar() + empty('아직 이 반에 연 회차가 없습니다. <b>시험지 만들기</b>에서 문제지를 뽑은 뒤 <b>회차로 열기</b>를 누르세요.');
     const r = x.rounds.find(q => q.no === R.round) || x.rounds[x.rounds.length - 1];
     R.round = r.no;
     const A = x.ans[r.no] || {}, sub = Object.values(A), open = r.status === '열림';
     const scores = sub.map(a => a.score), avg = scores.length ? scores.reduce((p, q) => p + q, 0) / scores.length : 0, total = r.points.reduce((p, q) => p + q, 0);
     const miss = x.students.filter(s => !s.gone && !A[s.no]);
     const sel = `<select class="sel" id="r-round">${x.rounds.slice().reverse().map(q => `<option value="${q.no}"${q.no === r.no ? ' selected' : ''}>${esc(rn(q))} · ${md(q.date)}(${wd(q.date)})${rn(q).includes(q.kind) ? '' : ' ' + esc(q.kind)}${q.status === '열림' ? ' · 열림' : ''}</option>`).join('')}</select>`;
-    const state = open ? `<span class="st open">● 열림 · 학생이 내는 중</span>` : `<span class="muted">${esc(r.opened.slice(11))} 열림 · ${esc(r.closed.slice(5).replace('-', '/'))} 닫음 · 학생 앱에 정답 공개됨</span>`;
+    const state = open ? `<span class="st open"><i class="dot"></i>열림 · 학생이 내는 중</span>` : `<span class="muted">${esc(r.opened.slice(11))} 열림 · ${esc(r.closed.slice(5).replace('-', '/'))} 닫음 · 학생 앱에 정답 공개됨</span>`;
     const btns = (open ? `<button class="btn pri" id="r-close">회차 닫기 · 정답 공개</button>` : `<button class="btn" id="r-reopen">다시 열기</button>`) + `<button class="btn" id="r-csv">엑셀로 받기</button>` +
       `<button class="btn dang" id="r-del" title="잘못 연 회차를 없앱니다">회차 지우기</button>`;
     let h = topBar(sel + kindTag(r.kind) + state + btns);

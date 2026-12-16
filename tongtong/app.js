@@ -85,6 +85,7 @@
   const nextFrame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
   const kindsHtml = q => (q.kinds || []).map(k => `<span class="chip ${k === '수능' ? 'su' : k === '10월' ? 'oc' : 'gy'}">${k}</span>`).join('');
   const lvTag = l => `<span class="lv ${LVCLS[l]}">${l}</span>`;
+  const IC = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;   // 단추 아이콘(index.html 맨 위 묶음)
   const md = d => { const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(d || ''); return m ? `${+m[2]}월 ${+m[3]}일` : d; };
   const iso = t => `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
   const monday = d => { const t = new Date(d + 'T00:00:00'); t.setDate(t.getDate() - ((t.getDay() + 6) % 7)); return iso(t); };
@@ -104,7 +105,7 @@
   $('#logout').onclick = () => { localStorage.removeItem('tt_code'); st.code = ''; showLogin(); };
 
   async function load() {
-    busy('문항은행을 확인하는 중…');
+    busy('문제은행을 확인하는 중…');
     let stage = '확인';
     try {
       const v = await api({ a: 'version', code: st.code });
@@ -113,10 +114,10 @@
       let cached = await idb.get('bank');
       if (!cached || cached.version !== v.version || !goodBank(cached)) {
         stage = '받기';
-        busy('문항은행을 내려받는 중… (새 문항이 올라온 뒤 처음 한 번만 조금 걸립니다)');
+        busy('문제은행을 내려받는 중… (새 문항이 올라온 뒤 처음 한 번만 조금 걸립니다)');
         const b = await api({ a: 'bank', code: st.code });
-        if (!b.ok) throw new Error(b.error || '문항은행을 받지 못했습니다');
-        if (!goodBank(b)) throw new Error('받은 문항은행이 비어 있습니다');
+        if (!b.ok) throw new Error(b.error || '문제은행을 받지 못했습니다');
+        if (!goodBank(b)) throw new Error('받은 문제은행이 비어 있습니다');
         cached = { version: v.version, items: b.items, figs: b.figs };
         await idb.set('bank', cached);
       }
@@ -167,12 +168,12 @@
     if (window.DEMO) return s === 'sci' ? `시연 화면 · 가상 문항 ${st.pool.length}개` : s === 'soc' ? '시연 화면 · 문항 준비 중' : '인성고 · 시연 화면';
     const w = st.who ? st.who + ' 선생님' : '';
     if (!s) return '인성고' + (w ? ' · ' + w : '');
-    return (w ? w + ' · ' : '') + (s === 'sci' ? `문항은행 ${st.pool.length}문항` : '문항 준비 중');
+    return (w ? w + ' · ' : '') + (s === 'sci' ? `문제은행 ${st.pool.length}문항` : '문항 준비 중');
   }
   function renderHub() {
     const u = newsUpdate(), last = st.sets[0];
     $('#hub-sci').innerHTML =
-      `<div class="hstat"><span class="k">문항은행</span><span><b>${st.pool.length}문항</b>${u ? `<span class="hpill new">새 문항 ${u.newIds.length}개</span>` : ''}</span></div>` +
+      `<div class="hstat"><span class="k">문제은행</span><span><b>${st.pool.length}문항</b>${u ? `<span class="hpill new">새 문항 ${u.newIds.length}개</span>` : ''}</span></div>` +
       `<div class="hstat"><span class="k">시험 형식</span><span>20문항 2027 수능형 · 25문항 2028 수능형</span></div>` +
       `<div class="hstat"><span class="k">최근 시험지</span><span>${last ? `${md(last.date)} · ${esc(last.name || '이름 없음')}` : '아직 없음'}</span></div>`;
   }
@@ -201,7 +202,7 @@
     const u = newsUpdate(), b = $('#news');
     if (!u) { b.hidden = true; return; }
     const seen = localStorage.getItem('tt_seen') === u.date;
-    b.innerHTML = `🔔 ${seen ? '' : '<b>'}새 문항 ${u.newIds.length}개${seen ? '' : '</b>'}<span class="nd"> · ${md(u.date)} 업데이트</span>`;
+    b.innerHTML = `${IC('bell')}${seen ? '' : '<b>'}새 문항 ${u.newIds.length}개${seen ? '' : '</b>'}<span class="nd"> · ${md(u.date)} 업데이트</span>`;
     b.hidden = false;
     b.onclick = () => {
       localStorage.setItem('tt_seen', u.date); renderNews();
@@ -218,7 +219,7 @@
     st.n = n; $('#f' + n).checked = true;
     st.area = FORMATS[n].area.slice();
     renderAreas(); renderLevels();
-    if (!quiet && st.items.length && st.items.length !== n) $('#draw-msg').textContent = `${n}문항으로 바꿨습니다. 🎲 무작위로 뽑기를 누르면 새 세트가 나옵니다.`;
+    if (!quiet && st.items.length && st.items.length !== n) $('#draw-msg').textContent = `${n}문항으로 바꿨습니다. '무작위로 뽑기'를 누르면 새 세트가 나옵니다.`;
   }
   document.querySelectorAll('input[name=fmt]').forEach(r => r.addEventListener('change', () => setFormat(+r.value)));
 
@@ -311,7 +312,7 @@
     return new Promise(res => {
       if (f.dataset.ready) return res(f.contentDocument);
       f.addEventListener('load', () => { f.dataset.ready = '1'; res(f.contentDocument); }, { once: true });
-      f.src = 'paper.html?v=8e366a03';
+      f.src = 'paper.html?v=6877075a';
     });
   }
 
@@ -476,7 +477,7 @@
   // ---------- 저장·인쇄 ----------
   function openSave(after) {   // after: 저장한 뒤 바로 인쇄할 쪽('q'·'e', 인쇄 전 확인에서 옴)
     const d = new Date(); const def = `통통 ${st.items.length}문항 ${d.getMonth() + 1}월 ${d.getDate()}일`;
-    dialog(`<h2>세트 저장</h2><p class="muted">우리 학교 세트 기록에 남습니다. 다음에 '이미 쓴 문항은 뒤로'로 뽑을 때 이 문항들은 덜 나오고, '📂 저장한 세트'에서 같은 시험지를 다시 열 수 있습니다.</p>` +
+    dialog(`<h2>세트 저장</h2><p class="muted">우리 학교 세트 기록에 남습니다. 다음에 '이미 쓴 문항은 뒤로'로 뽑을 때 이 문항들은 덜 나오고, '저장한 세트'에서 같은 시험지를 다시 열 수 있습니다.</p>` +
       `<label>세트 이름<input id="setname" value="${esc(def)}" maxlength="40"></label><div><button class="btn pri" id="setsave">저장</button></div>`);
     $('#setname').focus(); $('#setname').select();
     $('#setsave').onclick = async () => {
@@ -496,7 +497,7 @@
   $('#save').onclick = () => openSave();
 
   $('#sets').onclick = () => {
-    if (!st.sets.length) return dialog('<h2>저장한 세트</h2><p class="muted">아직 저장한 세트가 없습니다. 시험지를 뽑은 뒤 💾 세트 저장을 누르면 여기에 모입니다.</p>');
+    if (!st.sets.length) return dialog('<h2>저장한 세트</h2><p class="muted">아직 저장한 세트가 없습니다. 시험지를 뽑은 뒤 <b>세트 저장</b>을 누르면 여기에 모입니다.</p>');
     dialog('<h2>저장한 세트</h2><p class="muted">누르면 그 시험지를 그대로(같은 문항·같은 순서) 다시 엽니다.</p>' +
       '<table><thead><tr><th>날짜</th><th>이름</th><th>선생님</th><th>문항</th></tr></thead><tbody>' +
       st.sets.map((s, i) => `<tr class="click" data-set="${i}"><td>${esc(s.date)}</td><td>${esc(s.name)}</td><td>${esc(s.who || '')}</td><td>${s.n || (s.ids || []).length}</td></tr>`).join('') +
@@ -505,12 +506,12 @@
       const tr = e.target.closest('tr[data-set]'); if (!tr) return;
       const s = st.sets[+tr.dataset.set];
       const items = (s.ids || []).map(id => st.byId[id]).filter(Boolean);
-      if (!items.length) return toast('이 세트의 문항이 지금 문항은행에 없습니다.');
+      if (!items.length) return toast('이 세트의 문항이 지금 문제은행에 없습니다.');
       $('#dlg').hidden = true; $('#dlg-body').onclick = null;
       if (FORMATS[items.length]) setFormat(items.length, true);
       st.items = items; await typeset(false); showTab('list');
       const msg = [];
-      if (items.length < (s.ids || []).length) msg.push(`${(s.ids || []).length - items.length}문항은 문항은행에서 빠져서 뺐습니다.`);
+      if (items.length < (s.ids || []).length) msg.push(`${(s.ids || []).length - items.length}문항은 문제은행에서 빠져서 뺐습니다.`);
       const nh = items.filter(q => q.hold).length;
       if (nh) msg.push(`${nh}문항은 지금은 쓰지 않는 예전 판(보류)입니다. 그대로 써도 되고, ↻로 바꿀 수 있습니다.`);
       if (msg.length) toast(msg.join(' '), 7000);
@@ -532,9 +533,9 @@
   let printOk = '';
   function printCheck(k) {
     if (!st.items.length || recorded() || printOk === idKey(st.items)) return doPrint(k);
-    dialog(`<h2>아직 기록하지 않은 시험지예요</h2><p>이 시험지는 <b>💾 세트 저장</b>이나 <b>📤 회차로 열기</b>를 하지 않았습니다. 인쇄만 하면 오늘 다음 시험지(예: 아침 자습 → 수업)를 뽑을 때 ` +
+    dialog(`<h2>아직 기록하지 않은 시험지예요</h2><p>이 시험지는 <b>세트 저장</b>이나 <b>회차로 열기</b>를 하지 않았습니다. 인쇄만 하면 오늘 다음 시험지(예: 아침 자습 → 수업)를 뽑을 때 ` +
       `이 문항들이 <b>빠지지 않아 겹칠 수 있습니다</b>.</p><p class="muted">학생 앱으로 답을 받으려면 회차로 열기(세트 기록에도 함께 남음), 종이로만 풀면 세트 저장을 해 두세요.</p>` +
-      `<div class="row"><button class="btn" id="pc-just">그냥 인쇄</button><span class="sp"></span><button class="btn" id="pc-round">📤 회차로 열기</button><button class="btn pri" id="pc-save">💾 저장하고 인쇄</button></div>`);
+      `<div class="row"><button class="btn" id="pc-just">그냥 인쇄</button><span class="sp"></span><button class="btn" id="pc-round">${IC('send')}회차로 열기</button><button class="btn pri" id="pc-save">${IC('save')}저장하고 인쇄</button></div>`);
     $('#pc-just').onclick = () => { printOk = idKey(st.items); $('#dlg').hidden = true; doPrint(k); };
     $('#pc-round').onclick = () => { $('#dlg').hidden = true; $('#open-round').onclick(); };
     $('#pc-save').onclick = () => openSave(k);
@@ -549,8 +550,8 @@
     const last = (localStorage.getItem('tt_bans') || '').split(',').map(Number).filter(Boolean);
     const kind0 = new Date().getHours() < 9 ? '아침 자습' : '수업';
     const holds = st.items.filter(q => q.hold).length;
-    dialog(`<h2>📤 회차로 열기</h2><p class="muted">이 시험지(${n}문항)를 회차로 열면 고른 반 학생의 <b>답안 앱</b>에 바로 뜹니다. 학생은 종이 시험지에 풀고 폰·패드로 답을 냅니다. ` +
-      `제출하면 점수와 틀린 번호가 바로 보이고, <b>정답은 선생님이 회차를 닫은 뒤</b> 보입니다. 세트 기록에도 함께 남습니다(따로 💾 세트 저장을 하지 않아도 됨).</p>` +
+    dialog(`<h2>회차로 열기</h2><p class="muted">이 시험지(${n}문항)를 회차로 열면 고른 반 학생의 <b>답안 앱</b>에 바로 뜹니다. 학생은 종이 시험지에 풀고 폰·패드로 답을 냅니다. ` +
+      `제출하면 점수와 틀린 번호가 바로 보이고, <b>정답은 선생님이 회차를 닫은 뒤</b> 보입니다. 세트 기록에도 함께 남습니다(따로 세트 저장을 하지 않아도 됨).</p>` +
       `<div class="ofield"><b>용도</b>${['수업', '아침 자습'].map(k => `<label class="rb"><input type="radio" name="rkind" value="${k}"${k === kind0 ? ' checked' : ''}> ${k}</label>`).join('')}<span class="muted">이름표일 뿐, 문항 고르는 방법은 같습니다</span></div>` +
       `<div class="ofield"><b>대상 반</b><div class="bans">${BANS.map(b => `<label class="rb"><input type="checkbox" name="rban" value="${b}"${last.includes(b) ? ' checked' : ''}> ${b}반</label>`).join('')}</div></div>` +
       `<label>회차 이름 <span class="muted">(비우면 '7회차 수업'처럼 붙음)</span><input id="rname" maxlength="40"></label>` +

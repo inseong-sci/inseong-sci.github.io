@@ -80,7 +80,7 @@
     bar.innerHTML = student
       ? `<span><b>시연 화면</b> · 가상 학생 <b>${D.me.ban}반 ${D.me.no}번 ${D.me.name}</b>으로 들어와 있어요. 답을 내 봐도 저장되지 않고, 새로 고치면 처음으로 돌아가요.</span>`
       : `<span><b>시연 화면</b> · 가상 문항 ${D.bank.items.length}개(내용은 '자리' 글), 가상 학생 ${T.students.length}명(${T.bans.join('·')}반), 회차 ${T.rounds.length}개입니다. 눌러 봐도 저장되지 않고, 새로 고치면 처음으로 돌아갑니다.</span>` +
-        `<button type="button" id="demo-qr-btn">📱 학생 화면 시연 (QR)</button>`;
+        `<button type="button" id="demo-qr-btn"><svg class="ic" aria-hidden="true"><use href="#i-phone"/></svg>학생 화면 시연 (QR)</button>`;
     document.body.insertBefore(bar, document.body.firstChild);
     const qb = document.getElementById('demo-qr-btn');
     if (qb) qb.onclick = () => {
