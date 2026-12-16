@@ -60,6 +60,7 @@
       case 'openRound': return openRound(p);
       case 'results': return T;                          // 같은 묶음을 돌려줘야 화면에서 고친 것(회차 닫기·메모 등)이 남는다
       case 'closeRound': case 'resetAnswer': case 'roster': case 'memo': return { ok: true };
+      case 'deleteRound': T.rounds = T.rounds.filter(r => r.no !== +p.no); T.answers = T.answers.filter(a => a.round !== +p.no); return { ok: true };
       case 'sRecord': return S;
       case 'sSubmit': return submit(p);
       default: return { ok: false, error: '시연 화면에서는 할 수 없어요' };

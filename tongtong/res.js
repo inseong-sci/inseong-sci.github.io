@@ -182,7 +182,8 @@
     const miss = x.students.filter(s => !s.gone && !A[s.no]);
     const sel = `<select class="sel" id="r-round">${x.rounds.slice().reverse().map(q => `<option value="${q.no}"${q.no === r.no ? ' selected' : ''}>${esc(rn(q))} · ${md(q.date)}(${wd(q.date)})${rn(q).includes(q.kind) ? '' : ' ' + esc(q.kind)}${q.status === '열림' ? ' · 열림' : ''}</option>`).join('')}</select>`;
     const state = open ? `<span class="st open">● 열림 · 학생이 내는 중</span>` : `<span class="muted">${esc(r.opened.slice(11))} 열림 · ${esc(r.closed.slice(5).replace('-', '/'))} 닫음 · 학생 앱에 정답 공개됨</span>`;
-    const btns = (open ? `<button class="btn pri" id="r-close">회차 닫기 · 정답 공개</button>` : `<button class="btn" id="r-reopen">다시 열기</button>`) + `<button class="btn" id="r-csv">엑셀로 받기</button>`;
+    const btns = (open ? `<button class="btn pri" id="r-close">회차 닫기 · 정답 공개</button>` : `<button class="btn" id="r-reopen">다시 열기</button>`) + `<button class="btn" id="r-csv">엑셀로 받기</button>` +
+      `<button class="btn dang" id="r-del" title="잘못 연 회차를 없앱니다">회차 지우기</button>`;
     let h = topBar(sel + kindTag(r.kind) + state + btns);
     h += `<div class="tiles">${tile('제출', `${sub.length} / ${x.students.filter(s => !s.gone).length}`, miss.length ? '미제출 ' + miss.slice(0, 6).map(s => s.no + '번').join(', ') + (miss.length > 6 ? ' 등' : '') : '모두 냄')}` +
       `${tile('평균', sub.length ? fmt(avg) + '점' : '–', fmt(total) + '점 만점')}${tile('가장 높은 점수', sub.length ? fmt(Math.max(...scores)) + '점' : '–')}${tile('가장 낮은 점수', sub.length ? fmt(Math.min(...scores)) + '점' : '–')}</div>`;
@@ -391,6 +392,22 @@
       const r = x.rounds.find(q => q.no === R.round);
       if (!await ask(`<h2>이 회차를 다시 열까요?</h2><p><b>${esc(rn(r))}</b> · ${md(r.date)}</p><p>학생이 다시 낼 수 있게 되고, 학생 앱에서 정답이 다시 가려집니다. 이미 정답을 본 학생이 있을 수 있습니다.</p>`, '다시 열기')) return;
       if (await call({ a: 'closeRound', no: r.no, reopen: true }, `'${rn(r)}' 회차를 다시 열었습니다.`)) { r.status = '열림'; r.closed = ''; render(); }
+      return;
+    }
+    if (t.closest('#r-del')) {   // 잘못 연 회차 지우기(2026-12-16 선생님 요청)
+      const r = x.rounds.find(q => q.no === R.round), n = Object.keys(x.ans[r.no] || {}).length, bans = r.bans.join(', ');
+      if (!await ask(`<h2>이 회차를 지울까요?</h2><p><b>${esc(rn(r))}</b> · ${md(r.date)} · ${bans}반</p>` +
+        `<p>잘못 연 회차를 없앨 때 씁니다. 지우면 회차 결과와 학생 앱(${bans}반)에서 사라지고, 세트 기록에서도 빠져 겹침 막기·쓴 횟수에 들어가지 않습니다.</p>` +
+        (n ? `<p class="msg"><b>이 반에서 이미 낸 학생 ${n}명</b>의 답안도 함께 보이지 않게 됩니다.</p>` : '') +
+        `<p class="muted">시트 '회차' 탭에는 상태 '삭제'로 남아 꼭 필요하면 되살릴 수 있습니다.</p>`, n ? '답안과 함께 지우기' : '지우기')) return;
+      if (await call({ a: 'deleteRound', no: r.no }, `'${rn(r)}' 회차를 지웠습니다.`)) {
+        R.data.rounds = R.data.rounds.filter(q => q.no !== r.no);
+        R.data.answers = R.data.answers.filter(a => a.round !== r.no);
+        const { st } = T(), ids = r.ids.join(',');   // 시험지 만들기 쪽 세트 기록·쓴 횟수도 맞춘다
+        const k = st.sets.findIndex(s => s.date === r.date && s.name === r.name && (s.ids || []).join(',') === ids);
+        if (k >= 0) { st.sets.splice(k, 1); r.ids.forEach(id => { if (st.usage[id]) st.usage[id]--; }); }
+        R.round = null; render();
+      }
       return;
     }
     const rs = t.closest('[data-reset]');

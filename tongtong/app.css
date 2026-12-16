@@ -11,7 +11,6 @@ button, input { font: inherit; }
 .top { height: 56px; background: #fff; border-bottom: 1px solid var(--line); display: flex; align-items: center; padding: 0 24px; gap: 14px; }
 .logo { font-weight: 900; font-size: 15px; color: #fff; background: var(--blue); border-radius: 8px; padding: 3px 10px; }
 .top h1 { font-weight: 700; font-size: 17px; margin: 0; white-space: nowrap; }
-.top h1 .kjy { font-size: 10px; font-weight: 500; color: #a7afbd; margin-left: 5px; letter-spacing: 0.3px; }   /* 만든 사람 이니셜(작게) */
 .sp { flex: 1; }
 .top .who { color: var(--sub); font-size: 13px; white-space: nowrap; }
 .link { border: 0; background: none; color: var(--sub); text-decoration: underline; cursor: pointer; font-size: 13px; }
@@ -22,6 +21,7 @@ button, input { font: inherit; }
 .btn:disabled { opacity: .45; cursor: default; }
 .btn.pri { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 700; }
 .btn.big { padding: 12px 18px; font-size: 15px; }
+.btn.dang { color: #b3261e; border-color: #ecc5c0; } .btn.dang:hover { background: #fdecea; }   /* 회차 지우기 */
 .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; }
 .muted { color: var(--sub); font-size: 12px; font-weight: 400; }
 .lv { display: inline-block; font: 700 11px/1 'TT Sans', sans-serif; padding: 3px 5px 2px; border: 1px solid #111; border-radius: 4px; }
