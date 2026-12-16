@@ -364,4 +364,9 @@ tbody tr:hover > td { background: #fcfbf8; }
   .socempty { padding: 12px; } .socempty > .card { padding: 24px 16px; min-height: auto; }
   .tabs { gap: 0; overflow-x: auto; scrollbar-width: none; } .tabs::-webkit-scrollbar { display: none; }   /* 탭 글이 두 줄로 꺾이지 않게 */
   .tabs button { white-space: nowrap; padding: 8px; font-size: 13.5px; flex: none; } .tabs button .ic, .tabs .muted { display: none; }
+  /* 폰 미리보기(2026-12-16 선생님: "모바일에서는 예시안이 안 보이네"): 칸을 화면 높이에 맞추지 않고, 폰 폭에 맞춘 한 쪽이 다 보이는 높이로.
+     쪽들은 칸 안에서 아래로 이어지고(칸 안에서 밀어 보기), 쪽 단추로 건너뛴다. */
+  .main { min-height: 0; padding: 12px; } .pane.on { flex: none; }
+  .pvbox { flex: none; grid-template-rows: 120px auto; gap: 10px; } .paper { overflow: visible; }
+  .frames { flex: none; height: calc((100vw - 74px) * 1.4142 + 34px); }
 }
