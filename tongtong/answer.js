@@ -28,6 +28,7 @@
     round: '우리 반 회차가 아니에요.', busy: '지금 내는 친구가 많아요. 잠시 뒤에 다시 눌러 주세요.',
   };
   let me = null;
+  let tm = null, tmT = null;   // 타이머(아래 '타이머' 절). show()가 처음부터 쓰므로 여기서 만든다
   try { me = JSON.parse(localStorage.getItem('tta_me') || 'null'); } catch (e) { me = null; }
 
   // ---------- 서버(몰리면 잠깐 기다렸다 다시) ----------
@@ -65,6 +66,8 @@
   function show(id) {
     document.querySelectorAll('.view').forEach(v => { v.hidden = v.id !== id; });
     $('#ans-bar').hidden = id !== 'v-ans';
+    clearInterval(tmT); tmT = null;
+    if (id === 'v-ans') { document.documentElement.style.setProperty('--toph', $('.top').offsetHeight + 'px'); tmT = setInterval(tmPaint, 500); }
     $('#who').textContent = me && me.name ? `${me.ban}반 ${me.no}번 ${me.name}` : '등록 전';
     $('#out').hidden = !me;
     window.scrollTo(0, 0);
@@ -173,6 +176,7 @@
     try { picks = JSON.parse(localStorage.getItem(draftKey(o)) || 'null'); } catch (e) { picks = null; }
     if (!Array.isArray(picks) || picks.length !== o.n) picks = Array(o.n).fill(0);
     $('#ans-head').innerHTML = `<div>${kindTag(o.kind)} <b>${esc(rn(o))}</b> · ${md(o.date)}</div><div class="muted">${o.n}문항 · 종이 시험지에서 푼 답을 눌러 주세요. 다시 누르면 지워져요.</div>`;
+    tmLoad(o); tmPaint();
     $('#omr').innerHTML = picks.map((p, i) => `<div class="orow" data-q="${i}"><b>${i + 1}</b>` +
       [1, 2, 3, 4, 5].map(c => `<button class="ob" data-c="${c}" aria-label="${i + 1}번 ${c}번 답">${NUM[c - 1]}</button>`).join('') + '</div>').join('');
     paint();
@@ -194,6 +198,45 @@
     localStorage.setItem(draftKey(cur), JSON.stringify(picks));
     paint();
   });
+  // ---------- 타이머(2026-12-16 선생님 요청: 학생이 켜는 타이머, 시간은 수능 탐구에 맞춤) ----------
+  // 20문항 30분(2027 수능까지 탐구 과목당), 25문항 40분(2028 수능 통합과학). 끝 시각을 기기에 적어 두므로
+  // 새로 고치거나 처음 화면에 다녀와도 이어진다. 5분 남음·끝에 알림만 주고 제출은 막지 않는다.
+  const timerKey = o => `tta_t_${me.ban}_${me.no}_${o.no}`;
+  const tmDur = o => (o.n > 20 ? 40 : 30) * 60000;
+  const tmLeft = () => (tm.end ? tm.end - Date.now() : tm.left);
+  const mmss = ms => { const s = Math.ceil(Math.abs(ms) / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  function tmLoad(o) {
+    try { tm = JSON.parse(localStorage.getItem(timerKey(o)) || 'null'); } catch (e) { tm = null; }
+    if (!tm || typeof tm !== 'object' || !tm.dur) tm = { dur: tmDur(o), left: tmDur(o), end: 0 };
+  }
+  const tmSave = () => localStorage.setItem(timerKey(cur), JSON.stringify(tm));
+  function tmPaint() {
+    if (!cur || !tm) return;
+    const left = tmLeft(), run = !!tm.end, fresh = !run && tm.left === tm.dur, min = tm.dur / 60000;
+    if (run && left <= 5 * 60000 && left > 0 && !tm.a5) { tm.a5 = 1; tmSave(); toast('⏱ 5분 남았어요.', 4000); if (navigator.vibrate) navigator.vibrate(200); }
+    if (run && left <= 0 && !tm.a0) { tm.a0 = 1; tmSave(); toast('⏱ 시간이 끝났어요. 답을 다 눌렀으면 제출해 주세요.', 6000); if (navigator.vibrate) navigator.vibrate([200, 100, 200]); }
+    const el = $('#tmr');
+    el.className = 'tmr' + (run && left <= 0 ? ' over' : run && left <= 5 * 60000 ? ' warn' : '');
+    const note = fresh ? `타이머 ${min}분<br>수능 탐구 시간(${cur.n}문항)` : !run ? '멈춤' : left > 0 ? `남은 시간 · ${min}분 중` : `${mmss(left)} 지났어요<br>제출은 할 수 있어요`;
+    const btns = fresh ? '<button class="btn pri" data-t="go">▶ 시작</button>'
+      : !run ? '<button class="btn" data-t="reset">처음으로</button><button class="btn pri" data-t="go">▶ 계속</button>'
+      : left > 0 ? '<button class="btn" data-t="pause">⏸ 멈춤</button>' : '<button class="btn" data-t="reset">끄기</button>';
+    const html = `<span class="tt">${run && left <= 0 ? '시간 끝' : mmss(left)}</span><span class="tl">${note}</span>${btns}`;
+    if (el.innerHTML !== html) el.innerHTML = html;
+  }
+  $('#tmr').addEventListener('click', async e => {
+    const b = e.target.closest('[data-t]'); if (!b || !tm) return;
+    const t = b.dataset.t;
+    if (t === 'go') tm.end = Date.now() + tm.left;
+    else if (t === 'pause') { tm.left = Math.max(0, tm.end - Date.now()); tm.end = 0; }
+    else if (t === 'reset') {
+      if (tmLeft() > 0 && !await ask(`<h3>타이머를 처음으로</h3><p class="muted">${tm.dur / 60000}분부터 다시 셀 수 있게 돌려 놓아요.</p>`, '처음으로', '그대로')) return;
+      tm = { dur: tm.dur, left: tm.dur, end: 0 };
+    }
+    tmSave(); tmPaint();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && tmT) tmPaint(); });   // 화면이 꺼졌다 켜지면 바로 맞춤
+
   $('#ans-send').onclick = async () => {
     const blank = picks.map((p, i) => (p ? 0 : i + 1)).filter(Boolean);
     if (blank.length === picks.length) return toast('아직 하나도 누르지 않았어요.');
@@ -205,7 +248,7 @@
     try {
       const r = await api({ a: 'sSubmit', ...who(), round: cur.no, ch: picks.join('') });
       if (r.ok || r.error === 'done') {
-        localStorage.removeItem(draftKey(cur));
+        localStorage.removeItem(draftKey(cur)); localStorage.removeItem(timerKey(cur));
         if (r.error === 'done') toast('이미 낸 회차예요. 처음 낸 결과를 보여 줄게요.', 4000);
         showResult(cur, r.result, false);
       } else toast(ERR[r.error] || ('내지 못했어요: ' + r.error), 6000);

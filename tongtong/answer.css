@@ -54,6 +54,14 @@ label input, label select { display: block; width: 100%; margin-top: 4px; font-s
 .bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); font-size: 14px; }
 .bar .btn { padding: 11px 26px; font-size: 16px; }
 .miss { color: var(--warn); }
+/* 타이머(2026-12-16 선생님 요청: 학생이 켜는 타이머, 수능 탐구 시간) — 답 누르기 화면 위에 붙어 있음 */
+.tmr { position: sticky; top: var(--toph, 50px); z-index: 4; display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 7px 10px 7px 12px;
+       background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 2px 6px rgba(0,0,0,.05); }
+.tmr .tt { font: 700 24px/1 'TT Sans', sans-serif; font-variant-numeric: tabular-nums; min-width: 3.3em; }
+.tmr .tl { flex: 1; font-size: 12px; line-height: 1.35; color: var(--sub); }
+.tmr .btn { padding: 7px 12px; font-size: 14px; }
+.tmr.warn { background: var(--warnbg); border-color: #e0a050; } .tmr.warn .tt { color: var(--warn); }
+.tmr.over { background: #fdecea; border-color: #e5a29b; } .tmr.over .tt { color: #b3261e; font-size: 19px; }
 /* 결과 */
 .big { text-align: center; margin: 18px 0 0; }
 .big b { font: 900 58px/1.1 'TT Sans', sans-serif; }
