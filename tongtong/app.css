@@ -135,6 +135,49 @@ tr.flash td { background: #fff7d6; transition: background 1s; }
   .top h1 { display: none; }
 }
 
+/* ---------- 대문(2026-12-16 선생님 요청: 과목 고르기 → 과목 안, '⌂ 대문'으로 돌아오기) ---------- */
+:root { --teal: #0e7a5c; --teal2: #e3f3ed; }
+.top.sci { box-shadow: inset 0 3px 0 var(--blue); } .top.soc { box-shadow: inset 0 3px 0 var(--teal); }
+.homebtn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 11px; font-weight: 700; font-size: 13px; color: var(--ink); cursor: pointer; white-space: nowrap; margin-right: -2px; }
+.homebtn:hover { border-color: #9db4dc; background: #f6f8fc; }
+.subj { font-size: 14px; font-weight: 700; border-radius: 20px; padding: 2px 11px; white-space: nowrap; margin-left: -6px; }
+.subj.sci { background: var(--blue2); color: var(--blue); } .subj.soc { background: var(--teal2); color: var(--teal); }
+.top.soc .views button.on { color: var(--teal); border-color: var(--teal); } .top.soc .views button:hover { color: var(--teal); }
+.hub { max-width: 1048px; margin: 0 auto; padding: 44px 24px 40px; }
+.hub h2 { font-size: 26px; margin: 0 0 6px; letter-spacing: -0.3px; }
+.hub .lead { color: var(--sub); margin: 0 0 26px; font-size: 15px; }
+.hcards { display: grid; grid-template-columns: 1fr 1fr; gap: 22px; }
+.hcard { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 26px 28px 24px; position: relative; overflow: hidden; display: flex; flex-direction: column; color: inherit; text-decoration: none; transition: box-shadow .15s, border-color .15s; }
+.hcard:hover { box-shadow: 0 6px 20px rgba(20, 40, 80, .10); } .hcard.sci:hover { border-color: #9db4dc; } .hcard.soc:hover { border-color: #93cbb7; }
+.hcard::before { content: ''; position: absolute; left: 0; top: 0; right: 0; height: 6px; }
+.hcard.sci::before { background: var(--blue); } .hcard.soc::before { background: var(--teal); }
+.hcard .hd { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.hbadge { width: 54px; height: 54px; border-radius: 14px; display: grid; place-items: center; font-size: 24px; font-weight: 900; flex: none; }
+.sci .hbadge { background: var(--blue2); color: var(--blue); } .soc .hbadge { background: var(--teal2); color: var(--teal); }
+.hcard h3 { margin: 0; font-size: 24px; } .hcard .s { color: var(--sub); font-size: 13px; }
+.hstat { display: flex; gap: 10px; margin: 0 0 8px; font-size: 14px; } .hstat .k { color: var(--sub); width: 74px; flex: none; }
+.hpill { display: inline-block; font-size: 12px; font-weight: 700; border-radius: 20px; padding: 1px 9px; margin-left: 6px; }
+.hpill.new { background: #fff7d6; color: #8a6400; border: 1px solid #f0d77a; } .hpill.wait { background: #eef0f4; color: var(--sub); margin-left: 0; }
+.hnote { color: var(--sub); font-size: 13px; margin: 6px 0 0; }
+.hcard .go { margin-top: auto; padding-top: 18px; }
+.hgo { display: inline-flex; align-items: center; border-radius: 8px; padding: 9px 16px; font-weight: 700; color: #fff; }
+.sci .hgo { background: var(--blue); } .soc .hgo { background: var(--teal); }
+.later { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 12px 14px; align-items: center; }
+.later .t { color: var(--sub); font-size: 13px; font-weight: 700; margin-right: 4px; }
+.ghost { border: 1.5px dashed #c6ccd7; border-radius: 12px; padding: 10px 22px; color: #8a93a3; font-weight: 700; background: rgba(255, 255, 255, .5); }
+.ghost small { font-weight: 400; margin-left: 6px; font-size: 12px; }
+.hfoot { color: var(--sub); font-size: 13px; margin: 30px 0 0; }
+.socempty { padding: 18px 24px; }
+.socempty > .card { min-height: calc(100vh - 92px); display: grid; place-items: center; text-align: center; padding: 30px; }
+.socempty .big { width: 84px; height: 84px; border-radius: 22px; background: var(--teal2); color: var(--teal); font-size: 38px; font-weight: 900; display: grid; place-items: center; margin: 0 auto 18px; }
+.socempty h3 { margin: 0 0 8px; font-size: 22px; } .socempty p { color: var(--sub); margin: 0 0 6px; }
+.socempty .go { margin-top: 20px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; } .socempty .go a { text-decoration: none; }
+.news { white-space: nowrap; }
+@media (max-width: 1440px) { .news .nd { display: none; } }   /* 좁으면 소식 단추는 '새 문항 n개'만 */
+@media (max-width: 1100px) { .top.sci h1, .top.soc h1 { display: none; } }   /* 과목 안에서 좁으면 제목 대신 과목 이름만 */
+@media (max-width: 900px) { .top:not(.sci):not(.soc) h1 { display: block; } }   /* 대문에서는 폰에서도 제목 */
+@media (max-width: 760px) { .hcards { grid-template-columns: 1fr; } .hub { padding-top: 28px; } .hub h2 { font-size: 22px; } }
+
 /* ---------- 학생 답안 결과(2026-12-14): 위쪽 메뉴 · 회차 결과 · 학생별 기록 · 영역 통계 · 학생 명단 ---------- */
 [hidden] { display: none !important; }
 .views { display: flex; gap: 2px; margin-left: 8px; }

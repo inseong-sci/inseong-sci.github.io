@@ -68,7 +68,8 @@
   // ---------- 이 반의 자료 ----------
   function cls() {
     const d = R.data, ban = R.ban;
-    const rounds = d.rounds.filter(r => r.bans.includes(ban)).sort((a, b) => a.no - b.no);
+    const subj = T().st.subj === 'soc' ? '통합사회' : '통합과학';   // 과목 안에서는 그 과목 회차만(과목 없는 옛 회차 = 통합과학)
+    const rounds = d.rounds.filter(r => (r.subject || '통합과학') === subj && r.bans.includes(ban)).sort((a, b) => a.no - b.no);
     const ans = {};
     d.answers.filter(a => a.ban === ban).forEach(a => { (ans[a.round] = ans[a.round] || {})[a.no] = a; });
     const students = d.students.filter(s => s.ban === ban).map(s => Object.assign({}, s));
@@ -174,6 +175,7 @@
   const empty = t => `<div class="card pad empty">${t}</div>`;
 
   function vResult(x) {
+    if (!x.rounds.length && T().st.subj === 'soc') return topBar() + empty('아직 이 반에 연 통합사회 회차가 없습니다. 통합사회 문항이 들어오면 <b>시험지 만들기</b>에서 회차를 열 수 있습니다.');
     if (!x.rounds.length) return topBar() + empty('아직 이 반에 연 회차가 없습니다. <b>시험지 만들기</b>에서 문제지를 뽑은 뒤 <b>📤 회차로 열기</b>를 누르세요.');
     const r = x.rounds.find(q => q.no === R.round) || x.rounds[x.rounds.length - 1];
     R.round = r.no;

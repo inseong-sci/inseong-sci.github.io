@@ -140,9 +140,7 @@
     st.newIds = new Set();
     st.updates.forEach(u => { if (now - Date.parse(u.date) < 31 * 864e5) (u.newIds || []).forEach(id => st.newIds.add(id)); });
     st.pool.forEach(q => { q.isNew = st.newIds.has(q.id); });
-    $('#who').textContent = window.DEMO ? `인성고 통합과학 · 시연 화면(가상 문항 ${st.pool.length}개)` : `인성고 통합과학${st.who ? ' · ' + st.who + ' 선생님' : ''} · 문항은행 ${st.pool.length}문항`;
     $('#logout').hidden = !!CFG.local;
-    $('#views').hidden = false;
     renderNews(); renderAreas(); renderLevels();
     await Promise.all(['#fm', '#fq', '#fe'].map(s => frameDoc($(s))));
     busy(false);
@@ -159,15 +157,51 @@
         await typeset(false);
       }
     } catch (e) { console.error(e); localStorage.removeItem('tt_last'); st.items = []; busy(false); }
+    route();
   }
 
+  // ---------- 대문(2026-12-16 선생님 요청): 주소 끝 #sci·#soc가 과목, 없으면 대문 ----------
+  // 지금 문항·회차는 모두 통합과학. 통합사회는 문항이 들어오면 회차·세트에 과목을 붙여 나눈다(옛 기록 = 통합과학).
+  const SUBJ = { sci: '통합과학', soc: '통합사회' }, TITLE = document.title;
+  function whoText(s) {
+    if (window.DEMO) return s === 'sci' ? `시연 화면 · 가상 문항 ${st.pool.length}개` : s === 'soc' ? '시연 화면 · 문항 준비 중' : '인성고 · 시연 화면';
+    const w = st.who ? st.who + ' 선생님' : '';
+    if (!s) return '인성고' + (w ? ' · ' + w : '');
+    return (w ? w + ' · ' : '') + (s === 'sci' ? `문항은행 ${st.pool.length}문항` : '문항 준비 중');
+  }
+  function renderHub() {
+    const u = newsUpdate(), last = st.sets[0];
+    $('#hub-sci').innerHTML =
+      `<div class="hstat"><span class="k">문항은행</span><span><b>${st.pool.length}문항</b>${u ? `<span class="hpill new">새 문항 ${u.newIds.length}개</span>` : ''}</span></div>` +
+      `<div class="hstat"><span class="k">시험 형식</span><span>20문항 2027 수능형 · 25문항 2028 수능형</span></div>` +
+      `<div class="hstat"><span class="k">최근 시험지</span><span>${last ? `${md(last.date)} · ${esc(last.name || '이름 없음')}` : '아직 없음'}</span></div>`;
+  }
+  function route() {
+    if (!st.bank) return;                                   // 교사 코드를 넣기 전에는 그대로
+    const h = location.hash.slice(1), s = SUBJ[h] ? h : '';
+    st.subj = s;
+    $('#top').classList.toggle('sci', s === 'sci'); $('#top').classList.toggle('soc', s === 'soc');
+    $('#go-home').hidden = !s; $('#hub').hidden = !!s; $('#views').hidden = !s;
+    const c = $('#subj'); c.hidden = !s; c.className = 'subj ' + s; c.textContent = SUBJ[s] || '';
+    document.title = TITLE + (s ? ' · ' + SUBJ[s] : '');
+    $('#who').textContent = whoText(s);
+    if (s === 'sci') renderNews(); else $('#news').hidden = true;
+    if (!s) { $('#wrap').hidden = true; $('#rv').hidden = true; $('#soc-empty').hidden = true; renderHub(); window.scrollTo(0, 0); return; }
+    showView('make');
+  }
+  window.addEventListener('hashchange', route);
+  $('#go-home').onclick = () => { location.hash = ''; };
+
   // ---------- 새 문항 소식 ----------
-  function renderNews() {
+  function newsUpdate() {   // 한 달 안에 올라온 가장 최근 새 문항 소식(없으면 null)
     const u = st.updates.filter(x => (x.newIds || []).length).sort((a, b) => (a.date < b.date ? 1 : -1))[0];
-    const b = $('#news');
-    if (!u || Date.now() - Date.parse(u.date) > 31 * 864e5) { b.hidden = true; return; }
+    return u && Date.now() - Date.parse(u.date) <= 31 * 864e5 ? u : null;
+  }
+  function renderNews() {
+    const u = newsUpdate(), b = $('#news');
+    if (!u) { b.hidden = true; return; }
     const seen = localStorage.getItem('tt_seen') === u.date;
-    b.innerHTML = `🔔 ${seen ? '' : '<b>'}새 문항 ${u.newIds.length}개${seen ? '' : '</b>'} · ${md(u.date)} 업데이트`;
+    b.innerHTML = `🔔 ${seen ? '' : '<b>'}새 문항 ${u.newIds.length}개${seen ? '' : '</b>'}<span class="nd"> · ${md(u.date)} 업데이트</span>`;
     b.hidden = false;
     b.onclick = () => {
       localStorage.setItem('tt_seen', u.date); renderNews();
@@ -557,8 +591,9 @@
   // ---------- 위쪽 메뉴: 시험지 만들기 ↔ 학생 답안 결과 ----------
   function showView(v) {
     document.querySelectorAll('#views button').forEach(b => b.classList.toggle('on', b.dataset.v === v));
-    $('#wrap').hidden = v !== 'make'; $('#rv').hidden = v === 'make';
-    if (v === 'make') requestAnimationFrame(() => { fitZoom($('#fq')); fitZoom($('#fe')); });
+    const soc = st.subj === 'soc';   // 통합사회는 아직 문항이 없어 안내만
+    $('#wrap').hidden = v !== 'make' || soc; $('#soc-empty').hidden = v !== 'make' || !soc; $('#rv').hidden = v === 'make';
+    if (v === 'make') { if (!soc) requestAnimationFrame(() => { fitZoom($('#fq')); fitZoom($('#fe')); }); }
     else window.RES.show(v);
   }
   $('#views').addEventListener('click', e => { const b = e.target.closest('button[data-v]'); if (b) showView(b.dataset.v); });

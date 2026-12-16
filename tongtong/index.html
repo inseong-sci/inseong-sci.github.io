@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>통통 · KJY 탐구 시험지</title>
-<link rel="stylesheet" href="app.css?v=5d63581d">
+<link rel="stylesheet" href="app.css?v=f583f4d8">
 </head>
 <body>
-<div class="top">
-  <span class="logo">통통</span><h1>KJY 탐구 시험지</h1>
+<div class="top" id="top">
+  <button class="homebtn" id="go-home" hidden title="과목을 고르는 대문으로">⌂ 대문</button>
+  <span class="logo">통통</span><h1>KJY 탐구 시험지</h1><span class="subj" id="subj" hidden></span>
   <nav class="views" id="views" hidden>
     <button class="on" data-v="make">시험지 만들기</button>
     <button data-v="result">회차 결과</button>
@@ -22,6 +23,37 @@
   <span class="who" id="who"></span>
   <button class="link" id="logout" hidden>나가기</button>
 </div>
+
+<!-- 대문(2026-12-16 선생님 요청): 과목을 골라 들어가고, 과목 안에서는 '⌂ 대문'으로 돌아온다. 주소 끝 #sci·#soc가 과목 -->
+<div class="hub" id="hub" hidden>
+  <h2>어느 과목 시험지를 만들까요?</h2>
+  <p class="lead">과목을 고르면 지금처럼 문항을 뽑아 문제지를 만들고, 회차를 열어 학생 답안을 모읍니다.</p>
+  <div class="hcards">
+    <a class="hcard sci" href="#sci">
+      <div class="hd"><div class="hbadge">과</div><div><h3>통합과학</h3><div class="s">통합과학1·2 · 여섯 영역</div></div></div>
+      <div id="hub-sci"></div>
+      <div class="go"><span class="hgo">통합과학 들어가기 →</span></div>
+    </a>
+    <a class="hcard soc" href="#soc">
+      <div class="hd"><div class="hbadge">사</div><div><h3>통합사회</h3><div class="s">통합사회1·2</div></div></div>
+      <div class="hstat"><span class="k">문항은행</span><span><span class="hpill wait">문항 준비 중</span></span></div>
+      <p class="hnote">문항이 들어오면 통합과학과 같은 방식으로 뽑습니다.<br>영역·시험 형식은 그때 정합니다.</p>
+      <div class="go"><span class="hgo">통합사회 들어가기 →</span></div>
+    </a>
+  </div>
+  <div class="later"><span class="t">추가 예정</span><span class="ghost">국어<small>준비 중</small></span><span class="ghost">수학<small>준비 중</small></span><span class="ghost">영어<small>준비 중</small></span></div>
+  <p class="hfoot">학생 답안 앱(…/tongtong/answer.html)과 학생 명단은 과목과 상관없이 함께 씁니다.</p>
+</div>
+
+<div class="socempty" id="soc-empty" hidden><div class="card">
+  <div>
+    <div class="big">사</div>
+    <h3>통합사회 문항은 아직 없습니다</h3>
+    <p>문항이 들어오면 통합사회1·2 단원별로 영역을 나누고, 통합과학처럼 뽑아 문제지를 만듭니다.</p>
+    <p>학생 명단은 통합과학과 같은 명단을 씁니다(학생은 한 번만 등록).</p>
+    <div class="go"><a class="btn" href="#">⌂ 대문으로</a><a class="btn pri" href="#sci">통합과학으로 가기</a></div>
+  </div>
+</div></div>
 
 <div class="wrap" id="wrap">
   <div class="card side">
@@ -108,7 +140,7 @@
 <script src="config.js?v=c3c59a70"></script>
 <script src="tt.js?v=a6bb6e18"></script>
 <script src="pick.js?v=0cbb3c91"></script>
-<script src="app.js?v=b5314abb"></script>
-<script src="res.js?v=000f96a9"></script>
+<script src="app.js?v=6e768840"></script>
+<script src="res.js?v=6f564a44"></script>
 </body>
 </html>
