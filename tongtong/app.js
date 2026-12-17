@@ -296,6 +296,7 @@
     st.items = r.items;
     const notes = op.note ? [op.note] : [];
     r.short.forEach(s => notes.push(`${s.area}: 은행에 ${s.have}개뿐이라 ${s.have}개만 넣었습니다.`));
+    if (r.killer < (f.killer || 0)) notes.push(`킬러 문항이 모자라 ${r.killer}개만 넣었습니다(회차마다 ${f.killer}개).`);
     const lv = { '하': 0, '중': 0, '상': 0 }; st.items.forEach(q => { lv[q.level]++; });
     const off = ['하', '중', '상'].filter(l => lv[l] !== f.level[l]);
     if (off.length) notes.push(`난이도를 정확히 맞추지 못했습니다: ${['하', '중', '상'].map(l => `${l} ${lv[l]}/${f.level[l]}`).join(' · ')} (영역별 문항이 모자람)`);
@@ -400,7 +401,7 @@
     $('#rows').innerHTML = items.map((q, i) => {
       const used = st.usage[q.id] ? `<span class="muted" title="우리 학교 세트에 쓰인 횟수"> · ${st.usage[q.id]}번 씀</span>` : '';
       return `<tr data-id="${q.id}"><td class="n">${i + 1}</td><td>${lvTag(q.level)}</td><td class="pt">${+pts[i]}</td><td>${SHORT[q.area]}</td><td>${q.subject}</td>` +
-        `<td class="tt">${esc(q.title)}${q.isNew ? '<span class="new">새</span>' : ''}${holdTag(q)}${used}<div>${kindsHtml(q)}</div></td>` +
+        `<td class="tt">${esc(q.title)}${q.killer ? '<span class="new" title="킬러(상 가운데 최고난도). ↻로 바꾸면 같은 영역의 킬러로 바뀝니다.">킬러</span>' : ''}${q.isNew ? '<span class="new">새</span>' : ''}${holdTag(q)}${used}<div>${kindsHtml(q)}</div></td>` +
         `<td class="an">${NUM[q.ans - 1]}</td><td><button class="sw" data-re="${i}" title="이 문항만 다시 뽑기" aria-label="${i + 1}번 다시 뽑기">↻</button></td></tr>`;
     }).join('');
     const d = st.docs;
@@ -463,7 +464,7 @@
     const b = e.target.closest('button[data-re]'); if (!b) return;
     const i = +b.dataset.re;
     const q = PICK.replaceOne(overlapPool(AREAS.map(a => (a === st.items[i].area ? 1 : 0))).pool, st.items, i, FORMATS[st.items.length] ? FORMATS[st.items.length].level : FORMATS[25].level, opts());
-    if (!q) return toast('같은 영역에 바꿀 문항이 더 없습니다.');
+    if (!q) return toast(st.items[i].killer ? '같은 영역에 바꿀 킬러 문항이 더 없습니다.' : '같은 영역에 바꿀 문항이 더 없습니다.');
     const old = st.items[i];
     st.items[i] = q;
     await typeset(true);
