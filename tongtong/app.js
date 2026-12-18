@@ -247,8 +247,8 @@
     const L = FORMATS[st.n].level;
     const pt = st.n === 25 ? { '하': '1.5점', '중': '2점', '상': '2.5점' } : { '하': '2점', '중': '2·3점', '상': '3점' };
     $('#lvbar').innerHTML = ['하', '중', '상'].map(l => `<div style="flex:${L[l]}">${l} ${L[l]} · ${pt[l]}</div>`).join('');
-    $('#lvnote').textContent = st.n === 25 ? '평가원 2028 예시처럼 1.5점 8 · 2점 9 · 2.5점 8 (50점, 40분)'
-      : '2027 수능처럼 2점 10 · 3점 10 (50점). 상과 뒤쪽 중 문항이 3점';
+    $('#lvnote').textContent = (st.n === 25 ? '평가원 2028 예시처럼 1.5점 8 · 2점 9 · 2.5점 8 (50점, 40분)'
+      : '2027 수능처럼 2점 10 · 3점 10 (50점). 상과 뒤쪽 중 문항이 3점') + `. 상 ${L['상']}개 가운데 킬러 ${FORMATS[st.n].killer || 0}개가 늘 들어가 맨 뒤 번호에 놓입니다.`;
   }
 
   const opts = () => ({ avoidUsed: $('#o-used').checked, preferNew: $('#o-new').checked, usage: st.usage, seed: (Date.now() ^ (Math.random() * 1e9)) >>> 0 });
@@ -256,7 +256,7 @@
   // 같은 날·같은 주(·최근 2주)에 쓴 문항 빼기(2026-12-14, 아침 자습·수업 겹침 막기).
   // 기준은 내가 연 회차·저장한 세트(이름을 안 썼으면 학교 전체 세트). 같은 날은 원문항(조각 원 출처)까지 뺀다.
   // 빼고 나서 어느 영역이 모자라면 느슨한 조건부터 하나씩 푼다(2주 → 같은 주 → 같은 날 → 없음).
-  function overlapPool(need) {
+  function overlapPool(need, kWant) {
     const today = iso(new Date()), mon = monday(today), d14 = new Date(); d14.setDate(d14.getDate() - 13);
     const from14 = iso(d14);
     const mine = st.sets.filter(s => (st.who ? s.who === st.who : true) && Array.isArray(s.ids));
@@ -283,15 +283,37 @@
         let note = '';
         if (cut) note = `${t.map(r => label[r]).join('·')}에 쓴 문항 ${cut}개를 빼고 뽑았습니다.`;
         if (freed.length) note += ` 문항이 모자라 '${freed.join('·')}' 조건은 풀었습니다.`;
-        return { pool, note: note.trim() };
+        return addKillers({ pool, note: note.trim() }, need, kWant || 0);
       }
     }
     return { pool: st.pool, note: '' };
   }
 
+  // 뽑을 때마다 킬러 3개가 꼭 들어가게(2026-12-18 선생님: "문항을 앱에서 뽑을때 항상 킬러가 3문항씩").
+  // 같은 날·같은 주에 쓴 문항을 빼서 킬러가 모자라면, 빠진 킬러 가운데 오늘 안 쓴 것·덜 쓴 것부터
+  // (킬러가 없는 영역 먼저) 다시 후보에 넣는다. 킬러가 아닌 문항은 그대로 뺀다.
+  function addKillers(op, need, want) {
+    if (!want) return op;
+    const ok = q => q.killer && need[AREAS.indexOf(q.area)] > 0;
+    const inPool = new Set(op.pool.map(q => q.id));
+    const covered = new Set(op.pool.filter(ok).map(q => q.area));
+    let have = op.pool.filter(ok).length;
+    const wantAreas = Math.min(want, new Set(st.pool.filter(ok).map(q => q.area)).size);
+    if (have >= want && covered.size >= wantAreas) return op;
+    const today = iso(new Date()), usedToday = new Set();
+    st.sets.forEach(s => { if (s.date === today && Array.isArray(s.ids) && (st.who ? s.who === st.who : true)) s.ids.forEach(id => usedToday.add(id)); });
+    const extra = st.pool.filter(q => ok(q) && !inPool.has(q.id))
+      .sort((a, b) => (usedToday.has(a.id) - usedToday.has(b.id)) || ((st.usage[a.id] || 0) - (st.usage[b.id] || 0)));
+    const add = [];
+    for (const q of extra) { if (covered.size >= wantAreas) break; if (!covered.has(q.area)) { add.push(q); covered.add(q.area); have++; } }
+    for (const q of extra) { if (have >= want) break; if (!add.includes(q)) { add.push(q); have++; } }
+    if (!add.length) return op;
+    return { pool: op.pool.concat(add), note: `${op.note ? op.note + ' ' : ''}킬러가 모자라 최근에 쓴 킬러 ${add.length}개를 다시 후보에 넣었습니다.` };
+  }
+
   $('#draw').onclick = async () => {
     const f = FORMATS[st.n];
-    const op = overlapPool(st.area);
+    const op = overlapPool(st.area, f.killer || 0);
     const r = PICK.choose(op.pool, st.area, f.level, opts());
     st.items = r.items;
     const notes = op.note ? [op.note] : [];
@@ -463,12 +485,16 @@
   document.addEventListener('click', async e => {
     const b = e.target.closest('button[data-re]'); if (!b) return;
     const i = +b.dataset.re;
-    const q = PICK.replaceOne(overlapPool(AREAS.map(a => (a === st.items[i].area ? 1 : 0))).pool, st.items, i, FORMATS[st.items.length] ? FORMATS[st.items.length].level : FORMATS[25].level, opts());
+    const lvNeed = FORMATS[st.items.length] ? FORMATS[st.items.length].level : FORMATS[25].level;
+    let q = PICK.replaceOne(overlapPool(AREAS.map(a => (a === st.items[i].area ? 1 : 0))).pool, st.items, i, lvNeed, opts());
+    // 킬러는 킬러로만 바꾼다. 이번 주에 쓴 것을 빼서 남은 킬러가 없으면 쓴 킬러에서라도 고른다(킬러 3개 유지).
+    let reused = false;
+    if (!q && st.items[i].killer) { q = PICK.replaceOne(st.pool, st.items, i, lvNeed, opts()); reused = !!q; }
     if (!q) return toast(st.items[i].killer ? '같은 영역에 바꿀 킬러 문항이 더 없습니다.' : '같은 영역에 바꿀 문항이 더 없습니다.');
     const old = st.items[i];
     st.items[i] = q;
     await typeset(true);
-    toast(`'${plain(old.title)}' → '${plain(q.title)}'(으)로 바꿨습니다.`);
+    toast(`'${plain(old.title)}' → '${plain(q.title)}'(으)로 바꿨습니다.${reused ? ' (이번 주에 이미 쓴 킬러에서 골랐습니다)' : ''}`);
     const row = document.querySelector(`#rows tr[data-id="${q.id}"]`);
     if (row) { row.classList.add('flash'); row.scrollIntoView({ block: 'nearest' }); setTimeout(() => row.classList.remove('flash'), 1600); }
   });
@@ -488,7 +514,7 @@
         const r = await api({ a: 'saveSet', code: st.code, who: st.who, name, ids: st.items.map(q => q.id), points: st.points, year: $('#year').value.trim() });
         if (!r.ok) throw new Error(r.error || '');
         st.items.forEach(q => { st.usage[q.id] = (st.usage[q.id] || 0) + 1; });
-        st.sets.unshift({ date: new Date().toISOString().slice(0, 10), name, who: st.who, n: st.items.length, ids: st.items.map(q => q.id) });
+        st.sets.unshift({ date: iso(new Date()), name, who: st.who, n: st.items.length, ids: st.items.map(q => q.id) });
         $('#dlg').hidden = true; renderList(); toast('세트를 저장했습니다.');
         if (after) doPrint(after);
       } catch (e) { toast('저장하지 못했습니다: ' + e.message, 6000); }
